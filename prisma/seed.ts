@@ -1,0 +1,33 @@
+import { PrismaClient, type Role } from "@prisma/client";
+import bcrypt from "bcryptjs";
+
+const prisma = new PrismaClient();
+
+// Akun development. Password sama untuk semua: "password123". JANGAN dipakai di produksi.
+const USERS: { email: string; name: string; role: Role }[] = [
+  { email: "sales@greenchem.test", name: "Sari (Sales)", role: "SALES" },
+  { email: "sales2@greenchem.test", name: "Budi (Sales)", role: "SALES" },
+  { email: "sss@greenchem.test", name: "Dewi (SSS)", role: "SSS" },
+  { email: "leader.ss@greenchem.test", name: "Rina (Leader SS)", role: "LEADER_SS" },
+  { email: "leader.bisnis@greenchem.test", name: "Hendra (Leader Bisnis)", role: "LEADER_BISNIS" },
+];
+
+async function main() {
+  if (process.env.NODE_ENV === "production") throw new Error("Seed development tidak boleh dijalankan di produksi.");
+  const passwordHash = await bcrypt.hash("password123", 10);
+  for (const u of USERS) {
+    await prisma.user.upsert({
+      where: { email: u.email },
+      update: { name: u.name, role: u.role },
+      create: { ...u, passwordHash },
+    });
+  }
+  console.log(`Seed selesai: ${USERS.length} user (password: password123).`);
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

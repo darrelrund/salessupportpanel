@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SALES
+  SSS
+  LEADER_SS
+  LEADER_BISNIS
+}
+
+enum DocumentType {
+  SPH
+}
+
+enum DocumentStatus {
+  DRAFT
+  IN_REVIEW
+  RETURNED
+  APPROVED
+  REJECTED
+}
+
+enum ApprovalAction {
+  APPROVE
+  REJECT
+  RETURN
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  documents Document[]       @relation("DocumentCreatedBy")
+  approvals ApprovalRecord[]
+  auditLogs AuditLog[]
+}
+
+/// Dokumen generik (SPH, dan jenis lain di fase berikutnya).
+/// `data` berisi payload spesifik jenis dokumen, divalidasi dengan Zod di modulnya.
+model Document {
+  id          String         @id @default(cuid())
+  type        DocumentType
+  /// Diisi saat pertama kali disubmit. Tidak pernah di-reuse.
+  number      String?        @unique
+  status      DocumentStatus @default(DRAFT)
+  /// Index step aktif pada alur approval jenis dokumen ini (lihat src/lib/approval/flows.ts).
+  currentStep Int            @default(0)
+  title       String
+  data        Json
+  createdById String
+  createdBy   User           @relation("DocumentCreatedBy", fields: [createdById], references: [id])
+  submittedAt DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  approvals ApprovalRecord[]
+
+  @@index([type, status, currentStep])
+  @@index([createdById, status])
+}
+
+/// Riwayat aksi approval (satu baris per aksi Setujui/Tolak/Kembalikan).
+model ApprovalRecord {
+  id           String         @id @default(cuid())
+  documentId   String
+  document     Document       @relation(fields: [documentId], references: [id])
+  stepIndex    Int
+  requiredRole Role
+  action       ApprovalAction
+  note         String?
+  actedById    String
+  actedBy      User           @relation(fields: [actedById], references: [id])
+  createdAt    DateTime       @default(now())
+
+  @@index([documentId])
+}
+
+/// Counter penomoran dokumen, mis. key "SPH-2026-12".
+model DocumentCounter {
+  key     String @id
+  lastSeq Int
+}
+
+/// Append-only. Aplikasi tidak boleh update/delete baris di tabel ini.
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  fromStatus String?
+  toStatus   String?
+  note       String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
