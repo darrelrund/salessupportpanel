@@ -70,7 +70,7 @@ describe("buildQuotationData (validasi server dengan MockOdooAdapter)", () => {
       ),
     ).rejects.toThrow(/tidak ditemukan/);
   });
-  it("jalur SPH khusus ikut tersimpan dari data", async () => {
+  it("jalur Quotation khusus ikut tersimpan dari data", async () => {
     const data = await buildQuotationData(
       { ...base, customerId: "C003", top: "CBD", specialTypes: ["Kontrak"] },
       odoo,

@@ -3,7 +3,8 @@
 > **Catatan repo:** dokumen ini berasal dari prototipe artifact (vanilla JS + localStorage) dan dipakai sebagai
 > **acuan fitur**. Implementasi di repo ini (Next.js + PostgreSQL) mengikuti [CLAUDE.md](../CLAUDE.md), yang
 > **menang bila bertentangan**. Perbedaan yang sudah diputuskan (Desember 2026):
-> - Penomoran: `SPH/YYYY/MM/NNNN` (bukan `<PREFIX>-YYMM-NNN` lewat `acquire()`).
+> - **Istilah: "SPH" di dokumen ini = "Quotation" di aplikasi.** Dokumen ini sengaja tidak diubah karena sumber asli.
+> - Penomoran: `QUO/YYYY/MM/NNNN` (bukan `<PREFIX>-YYMM-NNN` lewat `acquire()`).
 > - SPH rutin: Leader Bisnis saja, **tanpa** sign-for Leader SS.
 > - Kode peran di repo: `LEADER_BISNIS` (= LB), `LEADER_SS` (= LSS); peran lain ditambah saat modulnya dibangun.
 > - Nama layar, model data koleksi, dan kontrak `window.claude.use()` di bawah adalah milik prototipe, bukan repo ini.

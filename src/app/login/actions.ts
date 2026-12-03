@@ -10,7 +10,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const password = String(formData.get("password") ?? "");
   if (!email || !password) return { error: "Email dan password wajib diisi." };
   if (!(await login(email, password))) return { error: "Email atau password salah." };
-  redirect("/tasks");
+  redirect("/overview");
 }
 
 export async function logoutAction() {

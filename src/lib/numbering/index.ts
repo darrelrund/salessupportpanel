@@ -1,8 +1,7 @@
-import type { DocumentType } from "@prisma/client";
 import type { Tx } from "@/lib/db";
-import { counterKey, formatDocumentNumber } from "./format";
+import { counterKey, formatDocumentNumber, type NumberSeries } from "./format";
 
-export { formatDocumentNumber, counterKey } from "./format";
+export { formatDocumentNumber, counterKey, type NumberSeries } from "./format";
 
 /**
  * Mengambil nomor dokumen berikutnya secara atomik.
@@ -11,7 +10,7 @@ export { formatDocumentNumber, counterKey } from "./format";
  */
 export async function nextDocumentNumber(
   tx: Tx,
-  type: DocumentType,
+  type: NumberSeries,
   date: Date = new Date(),
 ): Promise<string> {
   const key = counterKey(type, date);

@@ -11,7 +11,7 @@ import { ROLE_LABELS } from "@/lib/roles";
  * - Tidak ada auto-approve: setiap step di `chain` butuh aksi manual dari peran yang tepat.
  * - Pengaju tidak boleh bertindak atas dokumennya sendiri.
  *
- * Jalur (`chain`) ditentukan modul dokumen saat diajukan (mis. SPH rutin vs SPH khusus)
+ * Jalur (`chain`) ditentukan modul dokumen saat diajukan (mis. Quotation rutin vs Quotation khusus)
  * dan disimpan di dokumen, sehingga tidak berubah selama proses approval berjalan.
  */
 

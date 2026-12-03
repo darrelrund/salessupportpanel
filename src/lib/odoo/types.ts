@@ -4,14 +4,48 @@ export type OdooCustomer = {
   address: string;
   city: string;
   npwp?: string;
+  /** Credit limit di Odoo (Rupiah). 0 = belum punya limit (CBD). */
+  creditLimit: number;
+  /** Piutang berjalan (AR) yang belum dibayar, Rupiah. */
+  outstanding: number;
 };
 
 export type OdooProduct = {
   id: string;
   code: string;
   name: string;
+  category: string;
   uom: string;
   listPrice: number;
+  /** Berat per satuan (kg), untuk estimasi ongkir. */
+  weightKg: number;
+};
+
+/** Pricelist Odoo (product.pricelist), disederhanakan: harga tetap per produk. */
+export type OdooPricelist = {
+  id: string;
+  name: string;
+  description: string;
+};
+
+export type OdooPricelistItem = {
+  pricelistId: string;
+  productId: string;
+  price: number;
+  minQty: number;
+};
+
+/** Tarif pengiriman per tujuan dan armada (delivery.carrier), disederhanakan. */
+export type OdooShippingRate = {
+  id: string;
+  origin: string;
+  destinationCity: string;
+  province: string;
+  vehicle: string;
+  capacityKg: number;
+  cost: number;
+  leadTimeDays: number;
+  carrier: string;
 };
 
 /** Mengikuti state sales order Odoo (disederhanakan). */
@@ -36,4 +70,9 @@ export interface OdooAdapter {
   getProducts(): Promise<OdooProduct[]>;
   getProduct(id: string): Promise<OdooProduct | null>;
   getOrderHistory(customerId: string): Promise<OdooSaleOrder[]>;
+  getAllOrders(): Promise<OdooSaleOrder[]>;
+  getPricelists(): Promise<OdooPricelist[]>;
+  getPricelistItems(): Promise<OdooPricelistItem[]>;
+  getShippingRates(): Promise<OdooShippingRate[]>;
+  getShippingRate(id: string): Promise<OdooShippingRate | null>;
 }

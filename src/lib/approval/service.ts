@@ -23,7 +23,14 @@ export async function actOnDocument(
 
     const updated = await tx.document.updateMany({
       where: { id: doc.id, status: doc.status, currentStep: doc.currentStep },
-      data: { status: result.status, currentStep: result.currentStep, currentRole: result.currentRole },
+      data: {
+        status: result.status,
+        currentStep: result.currentStep,
+        currentRole: result.currentRole,
+        // Waktu mulai step berikutnya untuk SLA; kosong bila tidak lagi dalam review.
+        currentStepSince: result.status === "IN_REVIEW" ? new Date() : null,
+        approvedAt: result.status === "APPROVED" ? new Date() : null,
+      },
     });
     if (updated.count !== 1) {
       throw new ApprovalError("Dokumen sudah diproses oleh orang lain. Muat ulang halaman.");

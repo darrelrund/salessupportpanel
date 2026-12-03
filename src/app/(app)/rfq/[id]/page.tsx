@@ -1,0 +1,148 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { formatDate, formatDateTime, formatRupiah } from "@/lib/format";
+import { evaluateSla, SLA_RULES } from "@/lib/sla";
+import { AuditTimeline } from "@/components/audit-timeline";
+import { PageHeader } from "@/components/page-header";
+import { RfqActions } from "@/components/rfq-actions";
+import { SlaPill } from "@/components/sla-pill";
+import { StatusBadge } from "@/components/status-badge";
+import { isTopException, TOP_LABELS } from "@/modules/quotation/top";
+import { getRfqForViewer } from "@/modules/rfq/queries";
+import {
+  canAcceptRfq,
+  canCancelRfq,
+  canQuoteRfq,
+  discountForTarget,
+  RFQ_STATUS_LABELS,
+  RFQ_STATUS_STYLES,
+} from "@/modules/rfq/rules";
+import { parseRfqData } from "@/modules/rfq/service";
+import { DELIVERY_LABELS } from "@/modules/shipping/schema";
+import { getOdooAdapter } from "@/lib/odoo";
+import { countRepeatOrders } from "@/modules/quotation/top";
+
+export const metadata: Metadata = { title: "Detail RFQ" };
+
+export default async function RfqDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const user = await requireUser();
+  const rfq = await getRfqForViewer(user, id);
+  if (!rfq) notFound();
+  const data = parseRfqData(rfq.data);
+  const repeatOrders = countRepeatOrders(await getOdooAdapter().getOrderHistory(data.customerId));
+  const topException = isTopException(data.top, repeatOrders);
+  const sla = rfq.status === "NEW" ? evaluateSla(SLA_RULES.rfqAccept, rfq.createdAt) : null;
+
+  return (
+    <>
+      <PageHeader
+        back={{ href: "/rfq", label: "Permintaan Penawaran" }}
+        eyebrow={<span className="font-mono">{rfq.number}</span>}
+        title={data.customer.name}
+        actions={
+          <RfqActions
+            rfqId={rfq.id}
+            canAccept={canAcceptRfq(rfq, user)}
+            canQuote={canQuoteRfq(rfq, user)}
+            canCancel={canCancelRfq(rfq, user)}
+          />
+        }
+      >
+        <span className="flex flex-wrap items-center gap-2">
+          <span className={`pill ${RFQ_STATUS_STYLES[rfq.status]}`}>{RFQ_STATUS_LABELS[rfq.status]}</span>
+          {sla && <SlaPill sla={sla} />}
+          <span>Diminta oleh {rfq.requestedBy.name} · {formatDateTime(rfq.createdAt)}</span>
+          {rfq.assignedTo && <span>· ditangani {rfq.assignedTo.name}</span>}
+        </span>
+      </PageHeader>
+
+      {rfq.status === "CANCELLED" && rfq.cancelReason && (
+        <div className="callout callout-bad"><strong>Dibatalkan:</strong> {rfq.cancelReason}</div>
+      )}
+      {rfq.quotation && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 !py-3">
+          <span>
+            Quotation dibuat: <Link href={`/quotations/${rfq.quotation.id}`} className="font-mono font-semibold text-acc hover:underline">{rfq.quotation.number ?? "Draf"}</Link>
+          </span>
+          <StatusBadge status={rfq.quotation.status} />
+        </div>
+      )}
+      {topException && (
+        <div className="callout callout-warn">
+          <strong>TOP di luar standar:</strong> {TOP_LABELS[data.top]} diminta untuk customer dengan {repeatOrders} repeat order. Bila
+          dipertahankan, Leader Bisnis yang memutuskan di Quotation.
+        </div>
+      )}
+
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="card grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div><div className="text-[12.5px] text-mute">TOP diminta</div><div className="font-semibold">{TOP_LABELS[data.top]}</div></div>
+            <div>
+              <div className="text-[12.5px] text-mute">Pengiriman</div>
+              <div className="font-semibold">{data.delivery.terms === "FRANCO" ? `Franco ${data.delivery.city}` : "FOB"}</div>
+            </div>
+            <div><div className="text-[12.5px] text-mute">Dibutuhkan</div><div className="font-semibold">{data.neededBy ? formatDate(data.neededBy) : "—"}</div></div>
+            <div><div className="text-[12.5px] text-mute">Penawaran khusus</div><div className="font-semibold">{data.specialTypes.length ? data.specialTypes.join(", ") : "—"}</div></div>
+          </div>
+
+          <div className="table-card">
+            <table className="tbl min-w-[560px]">
+              <thead>
+                <tr>
+                  <th>Produk</th>
+                  <th className="num">Qty</th>
+                  <th className="num">List price</th>
+                  <th className="num">Harga target</th>
+                  <th className="num">Diskon</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.lines.map((l) => {
+                  const disc = discountForTarget(l.listPrice, l.targetPrice);
+                  return (
+                    <tr key={l.productId}>
+                      <td>
+                        <div className="font-medium">{l.name}</div>
+                        <div className="font-mono text-xs text-mute">{l.code}</div>
+                      </td>
+                      <td className="num whitespace-nowrap">
+                        {l.qty}
+                        <div className="text-xs text-mute">{l.uom}</div>
+                      </td>
+                      <td className="num">{formatRupiah(l.listPrice)}</td>
+                      <td className="num">{l.targetPrice ? formatRupiah(l.targetPrice) : "—"}</td>
+                      <td className={`num ${disc > 35 ? "font-semibold text-special" : ""}`}>{disc > 0 ? `${disc}%` : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {data.notes && (
+            <div className="card">
+              <h2 className="section-title mb-1.5">Catatan dari Sales</h2>
+              <p className="whitespace-pre-line">{data.notes}</p>
+            </div>
+          )}
+        </div>
+        <aside className="flex flex-col gap-4">
+          <div className="card">
+            <h2 className="section-title mb-2">Customer</h2>
+            <Link href={`/customers/${data.customerId}`} className="font-semibold hover:text-acc hover:underline">{data.customer.name}</Link>
+            <p className="text-[13.5px] text-mute">{data.customer.city} · {repeatOrders} repeat order</p>
+            <p className="mt-2 text-[13px] text-mute">{DELIVERY_LABELS[data.delivery.terms]}</p>
+          </div>
+          <div className="card">
+            <h2 className="section-title mb-4">Jejak audit</h2>
+            <AuditTimeline entries={rfq.auditLogs} />
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}

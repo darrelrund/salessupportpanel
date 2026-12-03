@@ -15,15 +15,27 @@ export function periodOf(date: Date): { year: string; month: string } {
   return { year, month };
 }
 
-/** Key counter, mis. "SPH-2026-12". Sequence reset per bulan. */
-export function counterKey(type: DocumentType, date: Date): string {
+/** Seri penomoran: setiap jenis dokumen approval, ditambah RFQ (permintaan penawaran). */
+export type NumberSeries = DocumentType | "RFQ";
+
+/** Prefix nomor per seri. Tambahkan entri saat menambah DocumentType baru. */
+export const DOCUMENT_PREFIX: Record<NumberSeries, string> = {
+  QUOTATION: "QUO",
+  CREDIT_LIMIT: "CL",
+  CUSTOMER_REGISTRATION: "REG",
+  PURCHASE_ORDER: "POA",
+  RFQ: "RFQ",
+};
+
+/** Key counter, mis. "QUO-2026-12". Sequence reset per bulan. */
+export function counterKey(type: NumberSeries, date: Date): string {
   const { year, month } = periodOf(date);
-  return `${type}-${year}-${month}`;
+  return `${DOCUMENT_PREFIX[type]}-${year}-${month}`;
 }
 
-/** Format nomor, mis. "SPH/2026/12/0001". */
-export function formatDocumentNumber(type: DocumentType, date: Date, seq: number): string {
+/** Format nomor, mis. "QUO/2026/12/0001". */
+export function formatDocumentNumber(type: NumberSeries, date: Date, seq: number): string {
   if (!Number.isInteger(seq) || seq < 1) throw new Error(`Sequence tidak valid: ${seq}`);
   const { year, month } = periodOf(date);
-  return `${type}/${year}/${month}/${String(seq).padStart(4, "0")}`;
+  return `${DOCUMENT_PREFIX[type]}/${year}/${month}/${String(seq).padStart(4, "0")}`;
 }

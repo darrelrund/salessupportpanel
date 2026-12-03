@@ -7,4 +7,5 @@ export const ROLE_LABELS: Record<Role, string> = {
   LEADER_BISNIS: "Leader Bisnis",
   CCO: "CCO",
   CEO: "CEO",
+  FINANCE: "Finance",
 };

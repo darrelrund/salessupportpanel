@@ -3,7 +3,7 @@ import type { OdooSaleOrder } from "@/lib/odoo";
 /**
  * Aturan TOP (Term of Payment), lihat CLAUDE.md:
  * - Standar: customer dengan < 3 repeat order memakai CBD.
- * - TOP kredit untuk customer < 3 repeat order BOLEH dipilih, tetapi SPH ditandai "TOP di luar standar"
+ * - TOP kredit untuk customer < 3 repeat order BOLEH dipilih, tetapi Quotation ditandai "TOP di luar standar"
  *   dan Leader Bisnis yang memutuskan saat approval. Sistem tidak memblokir dan tidak menyetujui sendiri.
  * - Repeat order = sales order berstatus confirmed/done, sepanjang waktu.
  */

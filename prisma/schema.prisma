@@ -14,10 +14,25 @@ enum Role {
   LEADER_BISNIS
   CCO
   CEO
+  FINANCE
 }
 
 enum DocumentType {
-  SPH
+  QUOTATION
+  /// F-P-BIS-06-02 Pengajuan Batas Kredit
+  CREDIT_LIMIT
+  /// F-P-BIS-06-01 Pendaftaran Data Customer
+  CUSTOMER_REGISTRATION
+  /// P-BIS-04 Penerimaan Purchase Order (+ approval Sales Order)
+  PURCHASE_ORDER
+}
+
+/// Status permintaan penawaran (RFQ) dari Sales ke Sales Support.
+enum RfqStatus {
+  NEW
+  ACCEPTED
+  QUOTED
+  CANCELLED
 }
 
 enum DocumentStatus {
@@ -43,38 +58,105 @@ model User {
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
 
-  documents Document[]       @relation("DocumentCreatedBy")
-  approvals ApprovalRecord[]
-  auditLogs AuditLog[]
+  documents         Document[]         @relation("DocumentCreatedBy")
+  sentDocuments     Document[]         @relation("DocumentSentBy")
+  archivedDocuments Document[]         @relation("DocumentArchivedBy")
+  approvals         ApprovalRecord[]
+  auditLogs         AuditLog[]
+  rfqsRequested     QuotationRequest[] @relation("RfqRequestedBy")
+  rfqsAssigned      QuotationRequest[] @relation("RfqAssignedTo")
+  attachments       Attachment[]
 }
 
-/// Dokumen generik (SPH, dan jenis lain di fase berikutnya).
+/// Dokumen generik (Quotation, dan jenis lain di fase berikutnya).
 /// `data` berisi payload spesifik jenis dokumen, divalidasi dengan Zod di modulnya.
 model Document {
-  id          String         @id @default(cuid())
-  type        DocumentType
+  id               String         @id @default(cuid())
+  type             DocumentType
   /// Diisi saat pertama kali disubmit. Tidak pernah di-reuse.
-  number      String?        @unique
-  status      DocumentStatus @default(DRAFT)
+  number           String?        @unique
+  status           DocumentStatus @default(DRAFT)
   /// Jalur approval dokumen ini (urutan peran), ditetapkan saat diajukan dari aturan modulnya.
-  /// Disimpan per dokumen karena jalur bisa berbeda (mis. SPH rutin vs SPH khusus).
-  chain       Role[]         @default([])
+  /// Disimpan per dokumen karena jalur bisa berbeda (mis. Quotation rutin vs Quotation khusus).
+  chain            Role[]         @default([])
   /// Index step aktif pada `chain`.
-  currentStep Int            @default(0)
+  currentStep      Int            @default(0)
   /// Peran yang sedang ditunggu (= chain[currentStep] saat IN_REVIEW, null selain itu). Dipakai antrean tugas.
-  currentRole Role?
-  title       String
-  data        Json
-  createdById String
-  createdBy   User           @relation("DocumentCreatedBy", fields: [createdById], references: [id])
-  submittedAt DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  currentRole      Role?
+  title            String
+  data             Json
+  createdById      String
+  createdBy        User           @relation("DocumentCreatedBy", fields: [createdById], references: [id])
+  submittedAt      DateTime?
+  /// Kapan step approval aktif dimulai (untuk SLA). Diisi saat diajukan dan setiap pindah step.
+  currentStepSince DateTime?
+  /// Kapan approval terakhir selesai (status APPROVED).
+  approvedAt       DateTime?
+  /// Langkah setelah approval (manual, diklik personel): kirim, lalu arsip / simpan di Odoo.
+  sentAt           DateTime?
+  sentById         String?
+  sentBy           User?          @relation("DocumentSentBy", fields: [sentById], references: [id])
+  sendNote         String?
+  archivedAt       DateTime?
+  archivedById     String?
+  archivedBy       User?          @relation("DocumentArchivedBy", fields: [archivedById], references: [id])
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
-  approvals ApprovalRecord[]
+  approvals   ApprovalRecord[]
+  rfq         QuotationRequest?
+  attachments Attachment[]
 
   @@index([status, currentRole])
   @@index([createdById, status])
+}
+
+/// Permintaan penawaran (RFQ) dari Sales: diterima SSS, lalu dijadikan Quotation (P-BIS-01/02).
+model QuotationRequest {
+  id            String    @id @default(cuid())
+  /// RFQ/YYYY/MM/NNNN, diberikan saat dibuat (RFQ langsung terkirim ke Sales Support).
+  number        String    @unique
+  status        RfqStatus @default(NEW)
+  /// Payload RFQ, divalidasi Zod di src/modules/rfq.
+  data          Json
+  customerId    String
+  requestedById String
+  requestedBy   User      @relation("RfqRequestedBy", fields: [requestedById], references: [id])
+  assignedToId  String?
+  assignedTo    User?     @relation("RfqAssignedTo", fields: [assignedToId], references: [id])
+  acceptedAt    DateTime?
+  quotationId   String?   @unique
+  quotation     Document? @relation(fields: [quotationId], references: [id])
+  cancelReason  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status])
+  @@index([customerId])
+}
+
+enum AttachmentKind {
+  NIB
+  NPWP
+  SPPKP
+}
+
+/// Lampiran dokumen legal (gambar NIB / NPWP / SPPKP). Satu file per jenis per dokumen.
+/// Hanya bisa diganti/dihapus selama dokumen masih draf / dikembalikan.
+model Attachment {
+  id           String         @id @default(cuid())
+  documentId   String
+  document     Document       @relation(fields: [documentId], references: [id])
+  kind         AttachmentKind
+  filename     String
+  mimeType     String
+  size         Int
+  data         Bytes
+  uploadedById String
+  uploadedBy   User           @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime       @default(now())
+
+  @@unique([documentId, kind])
 }
 
 /// Riwayat aksi approval (satu baris per aksi Setujui/Tolak/Kembalikan).
@@ -93,7 +175,7 @@ model ApprovalRecord {
   @@index([documentId])
 }
 
-/// Counter penomoran dokumen, mis. key "SPH-2026-12".
+/// Counter penomoran dokumen, mis. key "QUO-2026-12".
 model DocumentCounter {
   key     String @id
   lastSeq Int

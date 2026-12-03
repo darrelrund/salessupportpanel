@@ -1,61 +1,75 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getTaskQueue } from "@/lib/approval/queue";
-import { stepLabel } from "@/lib/approval/engine";
 import { formatDateTime } from "@/lib/format";
-import { StatusBadge } from "@/components/status-badge";
+import { ROLE_LABELS } from "@/lib/roles";
+import { getTasks } from "@/lib/tasks";
+import { PageHeader } from "@/components/page-header";
+import { SlaPill } from "@/components/sla-pill";
+
+export const metadata: Metadata = { title: "Antrean tugas" };
 
 export default async function TasksPage() {
   const user = await requireUser();
-  const tasks = await getTaskQueue(user);
+  const tasks = await getTasks(user);
+  const late = tasks.filter((t) => t.sla?.state === "late").length;
+  const decisions = tasks.filter((t) => t.category === "approval").length;
 
   return (
-    <section>
-      <h1 className="mb-4 text-2xl font-semibold">Antrean Tugas</h1>
+    <>
+      <PageHeader eyebrow={ROLE_LABELS[user.role]} title="Antrean tugas saya">
+        {tasks.length} tugas · {decisions} perlu keputusan Anda · {late} lewat SLA. Urut dari yang paling mendesak; setiap
+        keputusan tetap ditekan manual.
+      </PageHeader>
+
       {tasks.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
+        <div className="card py-10 text-center text-mute">
           Tidak ada tugas yang menunggu Anda.
-        </p>
+          {user.role === "SSS" && (
+            <div className="mt-3"><Link href="/quotations/new" className="btn btn-primary">Buat Quotation</Link></div>
+          )}
+          {user.role === "SALES" && (
+            <div className="mt-3"><Link href="/rfq/new" className="btn btn-primary">Kirim RFQ</Link></div>
+          )}
+        </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
+        <div className="table-card">
+          <table className="tbl min-w-[980px]">
+            <thead>
               <tr>
-                <th className="px-4 py-2">Dokumen</th>
-                <th className="px-4 py-2">Nomor</th>
-                <th className="px-4 py-2">Pengaju</th>
-                <th className="px-4 py-2">Status</th>
-                <th className="px-4 py-2">Yang perlu dilakukan</th>
-                <th className="px-4 py-2">Terakhir diubah</th>
+                <th>Dokumen</th>
+                <th>Yang perlu dilakukan</th>
+                <th>SLA</th>
+                <th>Status</th>
+                <th>Dari</th>
+                <th>Diperbarui</th>
+                <th><span className="sr-only">Aksi</span></th>
               </tr>
             </thead>
             <tbody>
-              {tasks.map((doc) => {
-                const todo =
-                  doc.status === "IN_REVIEW" && doc.currentRole
-                    ? stepLabel(doc.currentRole)
-                    : doc.status === "RETURNED"
-                      ? "Revisi & ajukan ulang"
-                      : "Lengkapi & ajukan";
-                return (
-                  <tr key={doc.id} className="border-t border-slate-100 hover:bg-slate-50">
-                    <td className="px-4 py-2">
-                      <Link href={`/quotations/${doc.id}`} className="font-medium text-emerald-700 hover:underline">
-                        {doc.title}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-2 font-mono text-xs">{doc.number ?? "—"}</td>
-                    <td className="px-4 py-2">{doc.createdBy.name}</td>
-                    <td className="px-4 py-2"><StatusBadge status={doc.status} /></td>
-                    <td className="px-4 py-2">{todo}</td>
-                    <td className="px-4 py-2 text-slate-500">{formatDateTime(doc.updatedAt)}</td>
-                  </tr>
-                );
-              })}
+              {tasks.map((t) => (
+                <tr key={t.key} className={t.sla?.state === "late" ? "bg-bad-soft/40" : ""}>
+                  <td>
+                    <div className="font-semibold">{t.title}</div>
+                    <div className="text-xs text-mute">
+                      {t.typeLabel}
+                      {t.number && <span className="font-mono"> · {t.number}</span>}
+                    </div>
+                  </td>
+                  <td>{t.todo}</td>
+                  <td><SlaPill sla={t.sla} /></td>
+                  <td><span className={`pill ${t.status.className}`}>{t.status.label}</span></td>
+                  <td className="whitespace-nowrap">{t.createdByName}</td>
+                  <td className="text-[13px] whitespace-nowrap text-mute">{formatDateTime(t.updatedAt)}</td>
+                  <td className="text-right">
+                    <Link href={t.href} className={`btn btn-sm ${t.primary ? "btn-primary" : ""}`}>{t.actionLabel}</Link>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
       )}
-    </section>
+    </>
   );
 }

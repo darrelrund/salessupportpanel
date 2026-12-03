@@ -11,7 +11,7 @@ const ROUTINE: Role[] = ["LEADER_BISNIS"];
 const SPECIAL: Role[] = ["LEADER_BISNIS", "LEADER_SS", "CCO"];
 
 const inReview = (chain: Role[], step = 0): DocState => ({
-  type: "SPH",
+  type: "QUOTATION",
   status: "IN_REVIEW",
   chain,
   currentStep: step,
@@ -19,14 +19,14 @@ const inReview = (chain: Role[], step = 0): DocState => ({
 });
 
 describe("approval engine", () => {
-  it("SPH rutin: satu APPROVE dari Leader Bisnis → APPROVED", () => {
+  it("Quotation rutin: satu APPROVE dari Leader Bisnis → APPROVED", () => {
     expect(transition(inReview(ROUTINE), "APPROVE", leaderBisnis)).toMatchObject({
       status: "APPROVED",
       currentRole: null,
     });
   });
 
-  it("SPH khusus: harus melewati LB → Leader SS → CCO, satu per satu", () => {
+  it("Quotation khusus: harus melewati LB → Leader SS → CCO, satu per satu", () => {
     const s1 = transition(inReview(SPECIAL), "APPROVE", leaderBisnis);
     expect(s1).toMatchObject({ status: "IN_REVIEW", currentStep: 1, currentRole: "LEADER_SS" });
     const s2 = transition(inReview(SPECIAL, 1), "APPROVE", leaderSs);

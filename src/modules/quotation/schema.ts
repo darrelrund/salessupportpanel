@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { deliveryInputSchema, shippingSnapshotSchema } from "@/modules/shipping/schema";
 import { SPECIAL_TYPES } from "./rules";
 import { TOP_OPTIONS } from "./top";
 
-/** Input form SPH dari SSS. Dipakai di client (form) dan server (validasi ulang). */
+/** Input form Quotation dari SSS. Dipakai di client (form) dan server (validasi ulang). */
 export const quotationInputSchema = z.object({
   customerId: z.string().min(1, "Customer wajib dipilih"),
   items: z
@@ -19,11 +20,13 @@ export const quotationInputSchema = z.object({
   validityDays: z.coerce.number().int("Masa berlaku harus bilangan bulat").min(1, "Masa berlaku minimal 1 hari").max(365).default(30),
   specialTypes: z.array(z.enum(SPECIAL_TYPES)).default([]),
   notes: z.string().max(2000).optional().default(""),
+  /** Franco / FOB + tarif acuan ongkir. Opsional untuk data lama. */
+  delivery: deliveryInputSchema.optional(),
 });
 
 export type QuotationInput = z.infer<typeof quotationInputSchema>;
 
-/** Data SPH yang disimpan di Document.data: input + snapshot data Odoo + hasil aturan saat disimpan. */
+/** Data Quotation yang disimpan di Document.data: input + snapshot data Odoo + hasil aturan saat disimpan. */
 export const quotationDataSchema = quotationInputSchema.extend({
   customer: z.object({
     id: z.string(),
@@ -43,8 +46,12 @@ export const quotationDataSchema = quotationInputSchema.extend({
       discount: z.number().default(0),
       netPrice: z.number().optional(),
       subtotal: z.number(),
+      weightKg: z.number().optional(),
     }),
   ),
+  totalWeightKg: z.number().optional(),
+  /** Estimasi ongkir (acuan untuk harga Franco). Tidak dijumlahkan ke total Quotation. */
+  shipping: shippingSnapshotSchema.optional(),
   repeatOrderCount: z.number().int(),
   topException: z.boolean().default(false),
   specialReasons: z.array(z.string()).default([]),

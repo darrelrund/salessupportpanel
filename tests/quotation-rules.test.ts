@@ -3,8 +3,8 @@ import { quotationChain, specialReasons } from "@/modules/quotation/rules";
 
 const routine = { validityDays: 30, discounts: [10, 35], specialTypes: [] as string[] };
 
-describe("jalur approval SPH", () => {
-  it("SPH rutin → Leader Bisnis saja", () => {
+describe("jalur approval Quotation", () => {
+  it("Quotation rutin → Leader Bisnis saja", () => {
     expect(specialReasons(routine)).toEqual([]);
     expect(quotationChain(routine)).toEqual(["LEADER_BISNIS"]);
   });
@@ -13,11 +13,11 @@ describe("jalur approval SPH", () => {
     expect(quotationChain({ ...routine, discounts: [35] })).toEqual(["LEADER_BISNIS"]);
   });
 
-  it("masa berlaku > 30 hari → SPH khusus", () => {
+  it("masa berlaku > 30 hari → Quotation khusus", () => {
     expect(quotationChain({ ...routine, validityDays: 31 })).toEqual(["LEADER_BISNIS", "LEADER_SS", "CCO"]);
   });
 
-  it("diskon > 35% → SPH khusus", () => {
+  it("diskon > 35% → Quotation khusus", () => {
     expect(quotationChain({ ...routine, discounts: [36] })).toEqual(["LEADER_BISNIS", "LEADER_SS", "CCO"]);
   });
 
@@ -29,7 +29,7 @@ describe("jalur approval SPH", () => {
     expect(quotationChain({ ...routine, discounts: [50] })).not.toContain("CEO");
   });
 
-  it("jenis penawaran khusus → SPH khusus, alasan dicatat", () => {
+  it("jenis penawaran khusus → Quotation khusus, alasan dicatat", () => {
     const input = { ...routine, specialTypes: ["Consignment"] };
     expect(specialReasons(input)).toEqual(["Consignment"]);
     expect(quotationChain(input)).toEqual(["LEADER_BISNIS", "LEADER_SS", "CCO"]);

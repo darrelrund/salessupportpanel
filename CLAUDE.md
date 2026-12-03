@@ -5,14 +5,19 @@ Panduan untuk Claude Code saat bekerja di repo ini. Baca seluruh file ini sebelu
 ## Ringkasan proyek
 
 **Sales Support Hub** adalah web app internal PT Green Chemicals Indonesia (GCI) untuk alur kerja Sales ↔ Sales
-Support (SS): pengajuan dokumen (mis. Surat Penawaran Harga / SPH), antrean tugas, dan approval berjenjang.
+Support (SS): pengajuan dokumen (mis. Quotation), antrean tugas, dan approval berjenjang.
 Data master (customer, produk, riwayat order) berasal dari **Odoo**. Di Fase 1, data itu masih mock
 dan diakses lewat adapter.
 
 **Spesifikasi produk lengkap** ada di [docs/SPEC.md](docs/SPEC.md) (dari prototipe artifact, berdasarkan SOP
 Departemen Bisnis revisi 202609). Repo ini memakai SPEC.md sebagai acuan fitur, tetapi **aturan di CLAUDE.md
-menang** bila bertentangan (mis. format nomor dan jalur approval SPH di bawah). Prototipe itu sendiri (vanilla JS,
+menang** bila bertentangan (mis. format nomor dan jalur approval Quotation di bawah). Prototipe itu sendiri (vanilla JS,
 localStorage) hanya referensi UI dan tidak dipakai sebagai kode.
+
+## Istilah
+
+Pakai **"Quotation"** di UI, kode, dan dokumentasi. Jangan memakai istilah "SPH" (Surat Penawaran Harga); istilah
+itu hanya masih muncul di `docs/SPEC.md` karena dokumen tersebut sumber asli dari SOP.
 
 ## Stack
 
@@ -25,14 +30,15 @@ localStorage) hanya referensi UI dan tidak dipakai sebagai kode.
 
 | Peran (enum)      | Label UI      | Tugas utama                                             |
 |-------------------|---------------|---------------------------------------------------------|
-| `SALES`           | Sales         | PE / TSE / BDM. Formulir permintaan (fase berikutnya)   |
-| `SSS`             | SSS           | Sales Support Specialist: membuat & mengajukan SPH      |
-| `LEADER_SS`       | Leader SS     | Leader / Head Sales Support. Approver SPH khusus        |
-| `LEADER_BISNIS`   | Leader Bisnis | SBP. Approver semua SPH                                 |
-| `CCO`             | CCO           | Approver SPH khusus                                     |
-| `CEO`             | CEO           | Approver SPH dengan diskon > 50%                        |
+| `SALES`           | Sales         | PE / TSE / BDM. Membuat RFQ & Pengajuan Credit Limit    |
+| `SSS`             | SSS           | Sales Support Specialist: membuat & mengajukan Quotation      |
+| `LEADER_SS`       | Leader SS     | Leader / Head Sales Support. Approver Quotation khusus        |
+| `LEADER_BISNIS`   | Leader Bisnis | SBP. Approver semua Quotation                                 |
+| `CCO`             | CCO           | Approver Quotation khusus                                     |
+| `CEO`             | CEO           | Approver Quotation dengan diskon > 50%                        |
+| `FINANCE`         | Finance       | Approver terakhir Credit Limit & Pendaftaran Customer         |
 
-Peran lain di SPEC.md (Finance, PPIC, Logistik, dst.) ditambahkan saat modulnya dibangun.
+Peran lain di SPEC.md (PPIC, Logistik, dst.) ditambahkan saat modulnya dibangun.
 
 Otorisasi selalu dicek di **server**. Menyembunyikan tombol di UI tidak cukup.
 
@@ -50,12 +56,12 @@ Otorisasi selalu dicek di **server**. Menyembunyikan tombol di UI tidak cukup.
   diajukan ulang, jalur dihitung ulang. Jalur kosong ditolak (tidak ada dokumen yang lolos tanpa approval).
 - Setiap transisi status dicatat di audit log.
 
-### Modul Penawaran (SPH)
-- SPH **dibuat dan diajukan oleh SSS**.
+### Modul Quotation
+- Quotation **dibuat dan diajukan oleh SSS**.
 - **Jalur approval** (dihitung di server, `src/modules/quotation/rules.ts`):
-  - **SPH rutin** → **Leader Bisnis**. Tampil di UI sebagai SSS (pengaju) → Leader Bisnis.
-  - **SPH khusus** → **Leader Bisnis → Leader SS → CCO**, ditambah **CEO** bila ada diskon **> 50%**.
-  - SPH khusus bila: masa berlaku **> 30 hari**, ada diskon **> 35%**, atau jenis penawaran khusus
+  - **Quotation rutin** → **Leader Bisnis**. Tampil di UI sebagai SSS (pengaju) → Leader Bisnis.
+  - **Quotation khusus** → **Leader Bisnis → Leader SS → CCO**, ditambah **CEO** bila ada diskon **> 50%**.
+  - Quotation khusus bila: masa berlaku **> 30 hari**, ada diskon **> 35%**, atau jenis penawaran khusus
     (Kontrak, Consignment, Project coating, Template customer).
   - Tidak ada sign-for / wakil approver.
 - **TOP (Term of Payment):** pilihan CBD, 14, 30, 45 hari.
@@ -64,15 +70,52 @@ Otorisasi selalu dicek di **server**. Menyembunyikan tombol di UI tidak cukup.
     (`topException`). Leader Bisnis yang memutuskan saat approval. Sistem tidak memblokir, tidak menyetujui sendiri.
   - **Repeat order** = sales order Odoo berstatus `confirmed` atau `done`, dihitung sepanjang waktu
     (via `OdooAdapter`). Order `draft`/`cancelled` tidak dihitung.
-  - Tanda TOP dan alasan SPH khusus dihitung ulang di **server** saat simpan dan saat diajukan.
+  - Tanda TOP dan alasan Quotation khusus dihitung ulang di **server** saat simpan dan saat diajukan.
 - Harga per item: harga satuan (default list price Odoo) × (1 − diskon %) = harga net; subtotal = qty × harga net.
+
+### RFQ (permintaan Quotation dari Sales, P-BIS-01/02)
+- Sales membuat RFQ (`QuotationRequest`, bukan `Document`, tanpa approval): `NEW → ACCEPTED → QUOTED`, atau
+  `CANCELLED` oleh Sales pembuatnya (alasan wajib) selama belum `QUOTED`.
+- SSS mana pun boleh menerima RFQ `NEW`; hanya SSS yang menerima yang membuat Quotation darinya.
+- Harga target Sales diterjemahkan menjadi diskon dari list price (`discountForTarget`), jadi aturan Quotation
+  khusus tetap berlaku. Menerima RFQ tidak menyetujui apa pun.
+
+### SLA (`src/lib/sla/`)
+- Jam kerja Senin–Jumat 08.00–17.00 WIB (9 jam/hari), hari libur belum dihitung.
+- Terima RFQ 4 jam kerja; approval Leader Bisnis / Leader SS / Finance 1 hari kerja, CCO / CEO 2 hari kerja,
+  peran lain 1 hari kerja; kirim setelah disetujui 1 hari kerja; arsip 7 hari kalender.
+- SLA **hanya menandai** (Antrean tugas, badge merah di sidebar). Tidak pernah memicu aksi otomatis.
+
+### Langkah setelah approval (Kirim & Arsip, `src/lib/documents/registry.ts`)
+- Status tetap `APPROVED`; kemajuan dicatat di `sentAt` / `archivedAt` (+ audit `DOCUMENT_SENT` / `DOCUMENT_ARCHIVED`).
+- Quotation & Penerimaan PO: kirim lalu arsip, oleh pembuatnya. Credit Limit & Pendaftaran Customer: hanya
+  "simpan di Odoo" oleh Leader SS. Semua langkah diklik manual; sistem tidak mengirim apa pun sendiri.
+
+### Credit Limit, Pendaftaran Customer, Penerimaan PO (P-BIS-04, P-BIS-06)
+- **Pengajuan Credit Limit:** dibuat Sales; jalur Leader Bisnis → Leader SS → Finance. Limit berlaku untuk cek PO =
+  pengajuan terakhir yang disetujui di aplikasi, selain itu limit di Odoo (Fase 1 belum menulis ke Odoo).
+- **Pendaftaran Customer:** dibuat SSS; jalur Leader SS → Finance. Tidak bisa diajukan sebelum nomor + dokumen
+  NIB/NPWP lengkap (dan SPPKP bila PKP).
+- **Lampiran & OCR pendaftaran:** SSS menjatuhkan gambar NIB / NPWP / SPPKP (JPG/PNG/WEBP, maks 5 MB, satu per
+  jenis; tabel `Attachment`). OCR memakai **Tesseract di browser** dengan aset di-host sendiri (`public/tesseract`,
+  disalin saat `npm install` oleh `scripts/copy-tesseract-assets.mjs`), jadi gambar tidak dikirim ke layanan luar.
+  Hasil OCR (`src/modules/customer-registration/ocr.ts`) hanya **saran** yang diterapkan SSS dengan klik dan ditandai
+  "OCR · cek ulang"; tidak pernah menyimpan / mengajukan sendiri. Lampiran hanya bisa diubah pembuatnya selama draf /
+  dikembalikan (dicek di server, jenis file dicek dari isinya); file dilayani `/api/attachments/[id]` mengikuti
+  visibilitas dokumen. Tambah/ganti/hapus lampiran masuk audit log.
+- **Penerimaan PO:** dicatat SSS dari Quotation yang `APPROVED` untuk customer yang sama; jalur Leader SS.
+  Sistem membandingkan PO vs Quotation (produk, harga net, TOP, masa berlaku = mismatch; qty / item tidak dipesan
+  = info) dan cek credit limit (piutang + PO > limit, kecuali CBD). Mismatch wajib diberi penjelasan SSS saat
+  diajukan. Semua cek hanya menandai; keputusan di approver.
+- Biaya kirim (Franco/FOB + tarif acuan) di Quotation hanya estimasi acuan dan **tidak** masuk total.
 
 ### Penomoran dokumen
 - Nomor dokumen dibuat **otomatis oleh server**, unik, dan tidak boleh bentrok saat ada request bersamaan
   (gunakan counter di DB dalam transaksi / row lock, jangan `MAX()+1`).
-- Format: `SPH/{YYYY}/{MM}/{seq 4 digit}`, mis. `SPH/2026/12/0001`. Sequence reset per bulan.
-  Format ini juga dipakai untuk jenis dokumen lain (`{PREFIX}/{YYYY}/{MM}/{seq}`), bukan format `SPH-2612-001`
-  dari prototipe.
+- Format: `QUO/{YYYY}/{MM}/{seq 4 digit}`, mis. `QUO/2026/12/0001`. Sequence reset per bulan.
+  Prefix per jenis dokumen ada di `DOCUMENT_PREFIX` (`src/lib/numbering/format.ts`); jenis dokumen lain memakai
+  pola yang sama (`{PREFIX}/{YYYY}/{MM}/{seq}`), bukan format `XXX-2612-001` dari prototipe. Saat ini:
+  `QUO` Quotation, `CL` Credit Limit, `REG` Pendaftaran Customer, `POA` Penerimaan PO, `RFQ` RFQ.
 - Nomor diberikan saat dokumen **disubmit** (draft belum punya nomor).
 - Nomor tidak pernah di-reuse, termasuk untuk dokumen yang ditolak.
 
@@ -88,13 +131,34 @@ Otorisasi selalu dicek di **server**. Menyembunyikan tombol di UI tidak cukup.
 - Kode bisnis **tidak boleh** bergantung langsung pada implementasi mock. Pilih implementasi lewat env/config
   supaya nanti bisa diganti ke adapter Odoo asli (XML-RPC/JSON-RPC) tanpa mengubah logika bisnis.
 
+## Navigasi (sidebar)
+
+| Kategori | Menu | Route | Sumber data |
+|---|---|---|---|
+| Sales | Overview | `/overview` (halaman awal) | DB aplikasi |
+| Sales | Antrean tugas | `/tasks` | DB aplikasi |
+| Sales | Permintaan (RFQ) | `/rfq` | DB aplikasi |
+| Sales | Quotation | `/quotations` | DB aplikasi |
+| Sales | Penerimaan PO | `/purchase-orders` | DB aplikasi + `OdooAdapter` (limit, piutang) |
+| Sales | Performance | `/performance` | DB aplikasi (quotation yang diajukan) |
+| Sales | Biaya Pengiriman | `/shipping-costs`, `/shipping-costs/[id]` | `OdooAdapter.getShippingRates()` (mock) |
+| Customer | Customer Database | `/customers`, `/customers/[id]` | `OdooAdapter` (mock) |
+| Customer | Pendaftaran Customer | `/customer-registrations` | DB aplikasi |
+| Customer | Credit Limit | `/credit-limits` | DB aplikasi + `OdooAdapter` |
+| Product | Daftar Produk | `/products` | `OdooAdapter` (mock) |
+| Product | Pricelist | `/pricelist` | `OdooAdapter.getPricelists()` (mock) |
+
+Menu baru ditambahkan di `src/components/shell/sidebar.tsx` dan breadcrumb-nya di `src/components/shell/topbar.tsx`.
+Jenis dokumen approval baru didaftarkan di `src/lib/documents/registry.ts` (rute, pembuat, langkah kirim/arsip)
+dan memakai `submitDocumentTx` / `DocumentWorkflow` bersama.
+
 ## Ruang lingkup Fase 1
 
 1. Login sederhana + peran di atas (seed user per peran untuk development)
 2. Antrean tugas per pengguna (dokumen yang menunggu aksi pengguna tersebut)
 3. Approval engine (Setujui / Tolak / Kembalikan) dengan jalur per dokumen
 4. Penomoran dokumen otomatis + audit log
-5. Modul Penawaran: form SPH + diskon + aturan TOP + SPH rutin/khusus
+5. Modul Penawaran: form Quotation + diskon + aturan TOP + Quotation rutin/khusus
 6. `OdooAdapter` dengan data mock
 
 ## Roadmap (jangan dibangun tanpa diminta)
@@ -106,8 +170,8 @@ Urutan detail dan isi tiap fitur ada di [docs/SPEC.md](docs/SPEC.md). Garis besa
 
 - **Fase 2:** Quotation Letter (F-P-BIS-01-01) + PDF; notifikasi email/WA + reminder tugas tertahan;
   mesin formulir deklaratif untuk 15 formulir P-BIS / KB-BIS beserta peran tambahan.
-- **Fase 3:** Penerimaan PO (cek PO vs SPH, credit limit, draf SO) dan Monitoring Pengiriman;
-  OCR (NIB/NPWP, PO) untuk auto-fill; Duet (AI) untuk rekomendasi; adapter Odoo asli.
+- **Fase 3:** draf SO di Odoo dari Penerimaan PO, Monitoring Pengiriman;
+  OCR PO untuk auto-fill (OCR NIB/NPWP/SPPKP sudah ada di Pendaftaran Customer); Duet (AI) untuk rekomendasi; adapter Odoo asli.
 - Belum dijadwalkan: Pantau Min-Max, laporan/dashboard, SSO.
 
 Notifikasi, OCR, dan Duet (AI) hanya membantu mengisi, mengingatkan, dan memberi saran (berlabel "Draf AI").
@@ -122,11 +186,19 @@ src/
   lib/
     auth/              # sesi & cek peran
     approval/          # approval engine (state machine, murni & teruji)
+    documents/         # registry jenis dokumen, submit bersama, kirim/arsip, query
+    sla/               # jam kerja & aturan SLA (murni)
+    tasks/             # antrean tugas gabungan (approval, draf, kirim/arsip, RFQ)
     numbering/         # generator nomor dokumen
     audit/             # pencatatan audit log
     odoo/              # OdooAdapter interface + MockOdooAdapter
   modules/
-    quotation/         # SPH: schema Zod, aturan TOP & jalur (rules.ts), service
+    quotation/         # Quotation: schema Zod, aturan TOP & jalur (rules.ts), service, riwayat diskon
+    rfq/               # RFQ dari Sales
+    credit-limit/      # Pengajuan Credit Limit
+    customer-registration/
+    purchase-order/    # Penerimaan PO: cek PO vs Quotation & credit limit
+    shipping/          # Franco/FOB & estimasi ongkir
 docs/
   SPEC.md              # spesifikasi produk lengkap (acuan fitur)
 prisma/
@@ -142,7 +214,7 @@ supaya bisa di-unit-test.
 - **Jelaskan rencana dulu sebelum menulis kode** untuk fitur baru atau perubahan besar, lalu tunggu persetujuan.
 - Jika aturan bisnis ambigu atau SPEC.md bertentangan dengan CLAUDE.md, **tanya**, jangan mengarang.
 - Tulis unit test untuk: transisi approval (termasuk tolak tanpa catatan → gagal), aturan TOP
-  (0 / 2 / 3 repeat order), jalur SPH rutin/khusus (batas 30 hari, 35%, 50%), dan keunikan penomoran.
+  (0 / 2 / 3 repeat order), jalur Quotation rutin/khusus (batas 30 hari, 35%, 50%), dan keunikan penomoran.
 - Perubahan skema DB lewat migration Prisma (`prisma migrate dev`), bukan edit manual DB.
 
 ## Perintah
@@ -163,5 +235,5 @@ npm run typecheck
 npm run lint
 ```
 
-Akun dev: `sss@`, `sss2@`, `leader.bisnis@`, `leader.ss@`, `cco@`, `ceo@`, `sales@greenchem.test`.
+Akun dev: `sss@`, `sss2@`, `leader.bisnis@`, `leader.ss@`, `cco@`, `ceo@`, `finance@`, `sales@`, `sales2@greenchem.test`.
 Customer mock untuk aturan TOP: C001 (0 order), C002 (2 order), C003 (3 order), C004 (5 order).

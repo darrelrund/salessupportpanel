@@ -1,10 +1,20 @@
-import type { DocumentStatus } from "@prisma/client";
-import { STATUS_LABELS, STATUS_STYLES } from "@/lib/format";
+import type { DocumentStatus, DocumentType, Role } from "@prisma/client";
+import { statusPill } from "@/lib/documents/status";
 
-export function StatusBadge({ status }: { status: DocumentStatus }) {
-  return (
-    <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[status]}`}>
-      {STATUS_LABELS[status]}
-    </span>
-  );
+/** Status dokumen. Saat dalam review, sebutkan peran yang ditunggu; setelah disetujui, tahap kirim/arsip. */
+export function StatusBadge({
+  status,
+  waitingFor,
+  type,
+  sentAt,
+  archivedAt,
+}: {
+  status: DocumentStatus;
+  waitingFor?: Role | null;
+  type?: DocumentType;
+  sentAt?: Date | null;
+  archivedAt?: Date | null;
+}) {
+  const { label, className } = statusPill({ status, currentRole: waitingFor, type, sentAt, archivedAt });
+  return <span className={`pill ${className}`}>{label}</span>;
 }

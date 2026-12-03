@@ -7,16 +7,16 @@ export function LoginForm() {
   const [state, action, pending] = useActionState<LoginState, FormData>(loginAction, {});
   return (
     <form action={action} className="space-y-4">
-      <label className="block">
-        <span className="text-sm font-medium">Email</span>
-        <input name="email" type="email" required autoComplete="username" className="input mt-1" />
-      </label>
-      <label className="block">
-        <span className="text-sm font-medium">Password</span>
-        <input name="password" type="password" required autoComplete="current-password" className="input mt-1" />
-      </label>
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
-      <button type="submit" disabled={pending} className="btn-primary w-full">
+      <div>
+        <label htmlFor="email" className="field-label">Email</label>
+        <input id="email" name="email" type="email" required autoComplete="username" className="input" />
+      </div>
+      <div>
+        <label htmlFor="password" className="field-label">Password</label>
+        <input id="password" name="password" type="password" required autoComplete="current-password" className="input" />
+      </div>
+      {state.error && <p role="alert" className="callout callout-bad">{state.error}</p>}
+      <button type="submit" disabled={pending} className="btn btn-primary w-full">
         {pending ? "Masuk…" : "Masuk"}
       </button>
     </form>

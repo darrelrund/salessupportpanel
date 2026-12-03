@@ -13,6 +13,7 @@ const USERS: { email: string; name: string; role: Role }[] = [
   { email: "leader.bisnis@greenchem.test", name: "Hendra (Leader Bisnis)", role: "LEADER_BISNIS" },
   { email: "cco@greenchem.test", name: "Wulan (CCO)", role: "CCO" },
   { email: "ceo@greenchem.test", name: "Agus (CEO)", role: "CEO" },
+  { email: "finance@greenchem.test", name: "Maya (Finance)", role: "FINANCE" },
 ];
 
 async function main() {

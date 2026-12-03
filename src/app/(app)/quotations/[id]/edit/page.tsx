@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { isEditableBy } from "@/lib/approval/engine";
+import { PageHeader } from "@/components/page-header";
 import { QuotationForm } from "@/components/quotation-form";
 import { getQuotationForViewer, getQuotationFormOptions } from "@/modules/quotation/queries";
 import { parseQuotationData } from "@/modules/quotation/service";
@@ -15,8 +16,10 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
   const data = parseQuotationData(doc.data);
   const options = await getQuotationFormOptions();
   return (
-    <section>
-      <h1 className="mb-4 text-2xl font-semibold">Ubah SPH {doc.number ?? "(draft)"}</h1>
+    <>
+      <PageHeader back={{ href: `/quotations/${doc.id}`, label: "Detail Quotation" }} eyebrow={<span className="font-mono">{doc.number ?? "Draf"}</span>} title="Ubah Quotation">
+        {doc.status === "RETURNED" ? "Perbaiki sesuai catatan, simpan, lalu ajukan ulang." : "Perubahan disimpan sebagai draf."}
+      </PageHeader>
       <QuotationForm
         options={options}
         documentId={doc.id}
@@ -27,8 +30,9 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
           validityDays: data.validityDays,
           specialTypes: data.specialTypes,
           notes: data.notes,
+          delivery: data.delivery,
         }}
       />
-    </section>
+    </>
   );
 }

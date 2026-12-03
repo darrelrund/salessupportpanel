@@ -18,11 +18,11 @@ export const STATUS_LABELS: Record<DocumentStatus, string> = {
 };
 
 export const STATUS_STYLES: Record<DocumentStatus, string> = {
-  DRAFT: "bg-slate-100 text-slate-700",
-  IN_REVIEW: "bg-blue-100 text-blue-800",
-  RETURNED: "bg-amber-100 text-amber-800",
-  APPROVED: "bg-emerald-100 text-emerald-800",
-  REJECTED: "bg-red-100 text-red-800",
+  DRAFT: "",
+  IN_REVIEW: "pill-warn",
+  RETURNED: "pill-bad",
+  APPROVED: "pill-acc",
+  REJECTED: "pill-bad",
 };
 
 export const ACTION_LABELS: Record<string, string> = {
@@ -34,7 +34,20 @@ export const ACTION_LABELS: Record<string, string> = {
   DOCUMENT_APPROVE: "Disetujui",
   DOCUMENT_REJECT: "Ditolak",
   DOCUMENT_RETURN: "Dikembalikan",
+  DOCUMENT_SENT: "Ditandai terkirim",
+  DOCUMENT_ARCHIVED: "Ditandai tersimpan",
+  RFQ_CREATED: "RFQ dibuat",
+  RFQ_ACCEPTED: "RFQ diterima SSS",
+  RFQ_QUOTED: "Quotation dibuat dari RFQ",
+  RFQ_CANCELLED: "RFQ dibatalkan",
+  ATTACHMENT_ADDED: "Lampiran ditambahkan",
+  ATTACHMENT_REPLACED: "Lampiran diganti",
+  ATTACHMENT_REMOVED: "Lampiran dihapus",
   APPROVE: "Setujui",
   REJECT: "Tolak",
   RETURN: "Kembalikan",
 };
+
+/** Tanggal hari ini di WIB, format YYYY-MM-DD (untuk default input date). */
+export const todayIsoJakarta = (now: Date = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
