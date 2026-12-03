@@ -5,7 +5,7 @@ import { isEditableBy, type Actor } from "@/lib/approval/engine";
 import { writeAudit } from "@/lib/audit";
 import { visibilityFilter } from "@/lib/documents/queries";
 import { UserFacingError } from "@/lib/errors";
-import { ATTACHMENT_MAX_BYTES, isLegalDocKind, safeFilename, sniffImageMime } from "./attachment-rules";
+import { ATTACHMENT_FORMATS_LABEL, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL, isLegalDocKind, safeFilename, sniffMime } from "./attachment-rules";
 import { LEGAL_DOC_LABELS } from "./ocr";
 
 export type AttachmentMeta = { id: string; kind: AttachmentKind; filename: string; mimeType: string; size: number; createdAt: Date };
@@ -28,9 +28,9 @@ export async function saveRegistrationAttachment(
 ): Promise<AttachmentMeta> {
   if (!isLegalDocKind(kind)) throw new UserFacingError("Jenis dokumen tidak dikenal.");
   if (file.bytes.length === 0) throw new UserFacingError("File kosong.");
-  if (file.bytes.length > ATTACHMENT_MAX_BYTES) throw new UserFacingError("Ukuran file maksimal 5 MB.");
-  const mimeType = sniffImageMime(file.bytes);
-  if (!mimeType) throw new UserFacingError("File harus gambar JPG, PNG, atau WEBP.");
+  if (file.bytes.length > ATTACHMENT_MAX_BYTES) throw new UserFacingError(`Ukuran file maksimal ${ATTACHMENT_MAX_LABEL}.`);
+  const mimeType = sniffMime(file.bytes);
+  if (!mimeType) throw new UserFacingError(`File harus ${ATTACHMENT_FORMATS_LABEL}.`);
   const doc = await editableRegistration(actor, documentId);
   const filename = safeFilename(file.name);
 

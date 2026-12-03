@@ -66,6 +66,7 @@ model User {
   rfqsRequested     QuotationRequest[] @relation("RfqRequestedBy")
   rfqsAssigned      QuotationRequest[] @relation("RfqAssignedTo")
   attachments       Attachment[]
+  rfqReplies        RfqReply[]
 }
 
 /// Dokumen generik (Quotation, dan jenis lain di fase berikutnya).
@@ -130,6 +131,7 @@ model QuotationRequest {
   cancelReason  String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  replies       RfqReply[]
 
   @@index([status])
   @@index([customerId])
@@ -157,6 +159,23 @@ model Attachment {
   createdAt    DateTime       @default(now())
 
   @@unique([documentId, kind])
+}
+
+/// Balasan SSS ke Sales pembuat RFQ (dari template, bisa diedit). Hanya di aplikasi; email/WA di Fase 2.
+/// Append-only: balasan tidak diubah / dihapus. `readAt` diisi saat Sales pembuat RFQ membukanya.
+model RfqReply {
+  id        String           @id @default(cuid())
+  rfqId     String
+  rfq       QuotationRequest @relation(fields: [rfqId], references: [id])
+  /// Kunci template (REPLY_TEMPLATES di src/modules/rfq/reply-templates.ts).
+  template  String
+  body      String
+  sentById  String
+  sentBy    User             @relation(fields: [sentById], references: [id])
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([rfqId])
 }
 
 /// Riwayat aksi approval (satu baris per aksi Setujui/Tolak/Kembalikan).

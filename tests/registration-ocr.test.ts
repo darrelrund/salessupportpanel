@@ -82,3 +82,15 @@ describe("formatNpwp & ocrChanges", () => {
     expect(ocrChanges({ companyName: "PT A", npwp: "", pkp: false }, { companyName: "PT A", npwp: "1", pkp: true })).toEqual(["npwp", "pkp"]);
   });
 });
+
+describe("lampiran: jenis file dari isinya", () => {
+  const bytes = (...b: number[]) => new Uint8Array([...b, ...new Array(12).fill(0)]);
+  it("JPG, PNG, PDF diterima; WEBP & teks ditolak", async () => {
+    const { sniffMime } = await import("@/modules/customer-registration/attachment-rules");
+    expect(sniffMime(bytes(0xff, 0xd8, 0xff))).toBe("image/jpeg");
+    expect(sniffMime(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))).toBe("image/png");
+    expect(sniffMime(new TextEncoder().encode("%PDF-1.7\n..."))).toBe("application/pdf");
+    expect(sniffMime(new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 "))).toBeNull();
+    expect(sniffMime(new TextEncoder().encode("hello %PDF-"))).toBeNull();
+  });
+});

@@ -6,5 +6,6 @@ out/
 next-env.d.ts
 .DS_Store
 
-# Aset OCR, disalin saat npm install (scripts/copy-tesseract-assets.mjs)
+# Aset OCR, disalin saat npm install (scripts/copy-ocr-assets.mjs)
 /public/tesseract/
+/public/pdfjs/

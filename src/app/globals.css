@@ -2,11 +2,12 @@
 
 /*
  * Design system Sales Support Hub (lihat docs/SPEC.md, bagian Desain):
- * konsol operasional yang tenang dan presisi. Sidebar hijau tua GCI, aksi hijau, kanvas abu-abu muda,
- * kartu putih border tipis, angka tabular. Pakai token di bawah, jangan warna baru di luar token.
+ * konsol operasional gaya ERP yang tenang, padat, dan presisi. Menu bar atas hijau tua GCI, aksi hijau,
+ * kanvas abu-abu muda, kartu putih border tipis, radius kecil, angka tabular.
+ * Pakai token di bawah, jangan warna baru di luar token.
  */
 :root {
-  --bg: #f3f5f4;
+  --bg: #eef2f1;
   --card: #ffffff;
   --ink: #0f1e1a;
   --mute: #5b6b66;
@@ -29,7 +30,9 @@
   --side-2: #0f3a31;
   --side-ink: #d5e5e0;
   --side-mute: #7fa399;
-  --shadow: 0 1px 2px rgb(15 30 26 / 0.05), 0 1px 3px rgb(15 30 26 / 0.04);
+  --shadow: 0 1px 2px rgb(15 30 26 / 0.05);
+  --radius: 8px;
+  --radius-sm: 6px;
   color-scheme: light;
 }
 
@@ -111,8 +114,8 @@
   .card {
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 18px 20px;
+    border-radius: var(--radius);
+    padding: 16px 18px;
     box-shadow: var(--shadow);
   }
   .section-title {
@@ -139,9 +142,9 @@
     color: var(--ink);
     background: var(--card);
     border: 1px solid color-mix(in srgb, var(--line) 70%, var(--mute));
-    border-radius: 7px;
-    padding: 8px 10px;
-    min-height: 38px;
+    border-radius: var(--radius-sm);
+    padding: 7px 10px;
+    min-height: 36px;
     transition: border-color 0.12s, box-shadow 0.12s;
   }
   .input:hover {
@@ -170,9 +173,9 @@
     gap: 6px;
     font-size: 13.5px;
     font-weight: 600;
-    min-height: 38px;
-    padding: 0 16px;
-    border-radius: 7px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
     border: 1px solid color-mix(in srgb, var(--line) 70%, var(--mute));
     background: var(--card);
     color: var(--ink);
@@ -189,8 +192,8 @@
     cursor: not-allowed;
   }
   .btn-sm {
-    min-height: 32px;
-    padding: 0 12px;
+    min-height: 30px;
+    padding: 0 10px;
     font-size: 12.5px;
   }
   .btn-primary {
@@ -274,7 +277,7 @@
 
   /* Callout */
   .callout {
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     padding: 10px 14px;
     font-size: 13.5px;
     border: 1px solid transparent;
@@ -305,16 +308,16 @@
   .tbl th,
   .tbl td {
     text-align: left;
-    padding: 11px 14px;
+    padding: 9px 12px;
     border-bottom: 1px solid var(--line);
     vertical-align: middle;
   }
   .tbl th {
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--mute);
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.06em;
     background: var(--head);
     white-space: nowrap;
   }
@@ -335,12 +338,15 @@
   }
   .tbl-compact th,
   .tbl-compact td {
-    padding: 8px 10px;
+    padding: 7px 10px;
+  }
+  .tbl tbody td {
+    font-size: 13.5px;
   }
   .table-card {
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius);
     box-shadow: var(--shadow);
     overflow-x: auto;
   }

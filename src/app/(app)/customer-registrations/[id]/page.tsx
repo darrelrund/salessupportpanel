@@ -5,9 +5,11 @@ import { getDocumentForViewer } from "@/lib/documents/queries";
 import { AuditTimeline } from "@/components/audit-timeline";
 import { DocumentHeaderActions } from "@/components/document-header-actions";
 import { DocumentWorkflow } from "@/components/document-workflow";
+import { PdfTile } from "@/components/pdf-tile";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { REGISTRATION_CHAIN, registrationGaps } from "@/modules/customer-registration/rules";
+import { isPdf } from "@/modules/customer-registration/attachment-rules";
 import { listRegistrationAttachments } from "@/modules/customer-registration/attachments";
 import { parseRegistrationData } from "@/modules/customer-registration/service";
 import { TOP_LABELS } from "@/modules/quotation/top";
@@ -111,8 +113,12 @@ export default async function RegistrationDetailPage({ params }: { params: Promi
                         className="block overflow-hidden rounded-lg border border-line bg-soft hover:border-acc"
                         title={`Buka ${file.filename}`}
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element -- lampiran privat lewat route terotorisasi */}
-                        <img src={`/api/attachments/${file.id}`} alt={`Lampiran ${d.toUpperCase()}`} className="h-28 w-full object-contain" />
+                        {isPdf(file.mimeType) ? (
+                          <PdfTile className="h-28" />
+                        ) : (
+                          // eslint-disable-next-line @next/next/no-img-element -- lampiran privat lewat route terotorisasi
+                          <img src={`/api/attachments/${file.id}`} alt={`Lampiran ${d.toUpperCase()}`} className="h-28 w-full object-contain" />
+                        )}
                         <span className="block truncate border-t border-line px-2 py-1 text-xs text-mute">{file.filename}</span>
                       </a>
                     ) : (

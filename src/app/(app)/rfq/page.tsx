@@ -31,7 +31,7 @@ export default async function RfqListPage() {
         <div className="card py-10 text-center text-mute">Belum ada RFQ.</div>
       ) : (
         <div className="table-card">
-          <table className="tbl min-w-[980px]">
+          <table className="tbl min-w-[1080px]">
             <thead>
               <tr>
                 <th>Nomor</th>
@@ -41,6 +41,7 @@ export default async function RfqListPage() {
                 <th>SLA terima</th>
                 <th>Ditangani</th>
                 <th>Quotation</th>
+                <th>Balasan</th>
                 <th>Dibuat</th>
                 <th><span className="sr-only">Aksi</span></th>
               </tr>
@@ -48,6 +49,7 @@ export default async function RfqListPage() {
             <tbody>
               {rfqs.map((r) => {
                 const data = parseRfqData(r.data);
+                const unread = r.requestedById === user.id ? r.replies.filter((x) => !x.readAt).length : 0;
                 return (
                   <tr key={r.id}>
                     <td className="font-mono text-xs font-semibold whitespace-nowrap">{r.number}</td>
@@ -64,6 +66,20 @@ export default async function RfqListPage() {
                         <Link href={`/quotations/${r.quotation.id}`} className="font-mono text-xs text-acc hover:underline">{r.quotation.number ?? "Draf"}</Link>
                       ) : (
                         <span className="text-mute">—</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap">
+                      {r.replies.length === 0 ? (
+                        <span className="text-mute">—</span>
+                      ) : (
+                        <Link
+                          href={`/rfq/${r.id}#balas`}
+                          title={`${r.replies.length} balasan${unread ? `, ${unread} belum dibaca` : ""}`}
+                          className="inline-flex items-center gap-1.5 text-[13px] text-acc tabular-nums hover:underline"
+                        >
+                          {r.replies.length}
+                          {unread > 0 && <span className="pill pill-acc">baru</span>}
+                        </Link>
                       )}
                     </td>
                     <td className="text-[13px] whitespace-nowrap text-mute">{formatDateTime(r.createdAt)}</td>

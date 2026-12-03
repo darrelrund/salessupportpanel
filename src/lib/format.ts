@@ -40,6 +40,7 @@ export const ACTION_LABELS: Record<string, string> = {
   RFQ_ACCEPTED: "RFQ diterima SSS",
   RFQ_QUOTED: "Quotation dibuat dari RFQ",
   RFQ_CANCELLED: "RFQ dibatalkan",
+  RFQ_REPLIED: "Dibalas ke Sales",
   ATTACHMENT_ADDED: "Lampiran ditambahkan",
   ATTACHMENT_REPLACED: "Lampiran diganti",
   ATTACHMENT_REMOVED: "Lampiran dihapus",

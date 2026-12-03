@@ -79,6 +79,12 @@ Otorisasi selalu dicek di **server**. Menyembunyikan tombol di UI tidak cukup.
 - SSS mana pun boleh menerima RFQ `NEW`; hanya SSS yang menerima yang membuat Quotation darinya.
 - Harga target Sales diterjemahkan menjadi diskon dari list price (`discountForTarget`), jadi aturan Quotation
   khusus tetap berlaku. Menerima RFQ tidak menyetujui apa pun.
+- **Balasan ke Sales** (`RfqReply`, template di `src/modules/rfq/reply-templates.ts`): SSS menerima RFQ lewat
+  "Terima & balas" (pratinjau template → edit → kirim; RFQ `NEW` sekaligus diterima). Setelah itu hanya SSS yang
+  menangani yang boleh membalas (`replyPermission`). Template: Konfirmasi diterima, Butuh data tambahan, Update
+  progres, Quotation sudah dibuat. Teks dengan placeholder `[isi …]` / `[sebutkan …]` ditolak server. Balasan hanya
+  di aplikasi (internal, append-only, audit `RFQ_REPLIED`), muncul di "Pesan & alarm" Sales sampai dibaca; tidak
+  dikirim ke customer. Email/WA otomatis menyusul di Fase 2 (sementara ada tombol "Salin teks").
 
 ### SLA (`src/lib/sla/`)
 - Jam kerja Senin–Jumat 08.00–17.00 WIB (9 jam/hari), hari libur belum dihitung.
@@ -96,9 +102,10 @@ Otorisasi selalu dicek di **server**. Menyembunyikan tombol di UI tidak cukup.
   pengajuan terakhir yang disetujui di aplikasi, selain itu limit di Odoo (Fase 1 belum menulis ke Odoo).
 - **Pendaftaran Customer:** dibuat SSS; jalur Leader SS → Finance. Tidak bisa diajukan sebelum nomor + dokumen
   NIB/NPWP lengkap (dan SPPKP bila PKP).
-- **Lampiran & OCR pendaftaran:** SSS menjatuhkan gambar NIB / NPWP / SPPKP (JPG/PNG/WEBP, maks 5 MB, satu per
-  jenis; tabel `Attachment`). OCR memakai **Tesseract di browser** dengan aset di-host sendiri (`public/tesseract`,
-  disalin saat `npm install` oleh `scripts/copy-tesseract-assets.mjs`), jadi gambar tidak dikirim ke layanan luar.
+- **Lampiran & OCR pendaftaran:** SSS menjatuhkan file NIB / NPWP / SPPKP (**JPG, PNG, atau PDF**, maks 10 MB, satu
+  per jenis; tabel `Attachment`). Dibaca **di browser**: gambar lewat OCR Tesseract; PDF lewat pdf.js (lapisan teks bila
+  ada, PDF scan dirender lalu di-OCR, maks 2 halaman). Aset di-host sendiri (`public/tesseract`, `public/pdfjs`,
+  disalin saat `npm install` oleh `scripts/copy-ocr-assets.mjs`), jadi file tidak dikirim ke layanan luar.
   Hasil OCR (`src/modules/customer-registration/ocr.ts`) hanya **saran** yang diterapkan SSS dengan klik dan ditandai
   "OCR · cek ulang"; tidak pernah menyimpan / mengajukan sendiri. Lampiran hanya bisa diubah pembuatnya selama draf /
   dikembalikan (dicek di server, jenis file dicek dari isinya); file dilayani `/api/attachments/[id]` mengikuti
@@ -131,7 +138,19 @@ Otorisasi selalu dicek di **server**. Menyembunyikan tombol di UI tidak cukup.
 - Kode bisnis **tidak boleh** bergantung langsung pada implementasi mock. Pilih implementasi lewat env/config
   supaya nanti bisa diganti ke adapter Odoo asli (XML-RPC/JSON-RPC) tanpa mengubah logika bisnis.
 
-## Navigasi (sidebar)
+## Navigasi (menu bar atas)
+
+Layout gaya ERP (SAP B1): top bar hijau tua berupa **toolbar aksi** (`app-bar.tsx`, `toolbar.tsx`): "+ Baru" per peran,
+Refresh, ⏮ ◀ ▶ ⏭ pindah antar dokumen dengan urutan yang sama seperti halaman daftarnya (`/api/record-nav`,
+`src/lib/record-nav/`), Cari di daftar, Cetak, Salin tautan, Bantuan (pintasan keyboard), lalu pencarian global `/search`,
+lonceng Pesan & alarm, Antrean tugas, dan menu akun. Toolbar hanya navigasi / tampilan, tidak mengubah data.
+Di bawahnya baris konteks (breadcrumb + dropdown pindah section) dan status bar di bawah. Navigasi modul ada di Cockpit
+kiri; di HP lewat tombol ☰. Saat dicetak, semua elemen shell disembunyikan.
+Side stack (gaya SAP B1, layar ≥ 1024 px, bisa diciutkan, pilihan disimpan per browser):
+- Kiri **Cockpit**: menu bertumpuk per modul (`cockpit-panel.tsx`).
+- Kanan **Dokumen terbuka** + **Pesan & alarm** (`info-panel.tsx`, data dari `src/lib/side-stack/`): jumlah dokumen
+  belum selesai per jenis dan alarm (lewat / hampir lewat SLA, dikembalikan, PO over limit, ditolak 7 hari terakhir).
+  Alarm hanya menandai dan menautkan, tidak memicu aksi. Terbuka otomatis di layar ≥ 1720 px, selain itu rel ikon.
 
 | Kategori | Menu | Route | Sumber data |
 |---|---|---|---|
@@ -147,8 +166,10 @@ Otorisasi selalu dicek di **server**. Menyembunyikan tombol di UI tidak cukup.
 | Customer | Credit Limit | `/credit-limits` | DB aplikasi + `OdooAdapter` |
 | Product | Daftar Produk | `/products` | `OdooAdapter` (mock) |
 | Product | Pricelist | `/pricelist` | `OdooAdapter.getPricelists()` (mock) |
+| — | Pencarian global | `/search?q=` | `OdooAdapter` (customer, produk) + DB aplikasi (dokumen, RFQ), ikut aturan visibilitas |
 
-Menu baru ditambahkan di `src/components/shell/sidebar.tsx` dan breadcrumb-nya di `src/components/shell/topbar.tsx`.
+Menu baru cukup ditambahkan di `NAV` (`src/components/shell/nav.tsx`); menu bar, breadcrumb, dropdown pindah section,
+dan menu HP membacanya dari sana. Pintasan "+ Buat" per peran ada di `QUICK_CREATE` di file yang sama.
 Jenis dokumen approval baru didaftarkan di `src/lib/documents/registry.ts` (rute, pembuat, langkah kirim/arsip)
 dan memakai `submitDocumentTx` / `DocumentWorkflow` bersama.
 

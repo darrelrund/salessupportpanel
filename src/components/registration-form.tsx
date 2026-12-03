@@ -8,8 +8,14 @@ import {
   uploadRegistrationAttachmentAction,
 } from "@/app/(app)/customer-registrations/actions";
 import { LegalDocUploader, emptySlot, type SlotState } from "@/components/legal-doc-uploader";
-import { prepareForUpload, recognizeImage } from "@/lib/ocr/browser";
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MIME_TYPES } from "@/modules/customer-registration/attachment-rules";
+import { pdfPreview, prepareForUpload, readDocumentText } from "@/lib/ocr/browser";
+import {
+  ATTACHMENT_FORMATS_LABEL,
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MAX_LABEL,
+  ATTACHMENT_MIME_TYPES,
+  isPdf,
+} from "@/modules/customer-registration/attachment-rules";
 import type { AttachmentMeta } from "@/modules/customer-registration/attachments";
 import {
   LEGAL_DOC_KINDS,
@@ -48,6 +54,11 @@ const FIELD_LABELS: Record<keyof OcrFields, string> = {
 };
 
 const DOC_KEY: Record<LegalDocKind, keyof RegistrationInput["documents"]> = { NIB: "nib", NPWP: "npwp", SPPKP: "sppkp" };
+
+function revokePending(p: { url: string; previewUrl: string | null }) {
+  URL.revokeObjectURL(p.url);
+  if (p.previewUrl && p.previewUrl !== p.url) URL.revokeObjectURL(p.previewUrl);
+}
 
 const show = (k: keyof OcrFields, v: unknown) => (k === "pkp" ? (v ? "PKP" : "Non-PKP") : String(v ?? "") || "—");
 
@@ -95,37 +106,44 @@ export function RegistrationForm({
   // Lepas object URL pratinjau saat komponen ditutup.
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
-  useEffect(() => () => Object.values(slotsRef.current).forEach((s) => s.pending && URL.revokeObjectURL(s.pending.url)), []);
+  useEffect(() => () => Object.values(slotsRef.current).forEach((s) => s.pending && revokePending(s.pending)), []);
 
   async function runOcr(kind: LegalDocKind, image: Blob) {
     setDismissed((d) => new Set([...d].filter((x) => x !== kind)));
     setSlot(kind, { ocr: { state: "running", progress: 0 } });
     try {
-      const text = await recognizeImage(image, (p) => setSlot(kind, { ocr: { state: "running", progress: p } }));
-      setSlot(kind, { ocr: { state: "done", result: parseLegalDocText(text, kind) } });
+      const { text, source } = await readDocumentText(image, (p) => setSlot(kind, { ocr: { state: "running", progress: p } }));
+      setSlot(kind, { ocr: { state: "done", result: parseLegalDocText(text, kind), source } });
     } catch (e) {
       console.error(e);
-      setSlot(kind, { ocr: { state: "error", message: "OCR gagal membaca gambar. Isi data secara manual." } });
+      const message = isPdf(image.type)
+        ? "PDF tidak bisa dibaca (mungkin terkunci password atau rusak). Isi data secara manual."
+        : "OCR gagal membaca gambar. Isi data secara manual.";
+      setSlot(kind, { ocr: { state: "error", message } });
     }
   }
 
   async function onFile(kind: LegalDocKind, file: File) {
     setError(null);
     if (!(ATTACHMENT_MIME_TYPES as readonly string[]).includes(file.type)) {
-      return setSlot(kind, { ocr: { state: "error", message: "Format belum didukung. Pakai gambar JPG, PNG, atau WEBP (PDF/HEIC: ekspor ke JPG dulu)." } });
+      return setSlot(kind, { ocr: { state: "error", message: `Format belum didukung. Pakai ${ATTACHMENT_FORMATS_LABEL}.` } });
     }
+    const pdf = isPdf(file.type);
     let prepared: { blob: Blob; name: string };
     try {
-      prepared = await prepareForUpload(file);
+      prepared = pdf ? { blob: file, name: file.name } : await prepareForUpload(file);
     } catch {
       return setSlot(kind, { ocr: { state: "error", message: "Gambar tidak bisa dibuka." } });
     }
     if (prepared.blob.size > ATTACHMENT_MAX_BYTES) {
-      return setSlot(kind, { ocr: { state: "error", message: "Ukuran gambar melebihi 5 MB." } });
+      return setSlot(kind, { ocr: { state: "error", message: `Ukuran file melebihi ${ATTACHMENT_MAX_LABEL}.` } });
     }
+    const url = URL.createObjectURL(prepared.blob);
+    // Pratinjau halaman 1 PDF. Gagal (mis. PDF terkunci) tidak menghalangi lampiran; tampil sebagai ikon PDF.
+    const previewUrl = pdf ? await pdfPreview(file).then((b) => URL.createObjectURL(b), () => null) : url;
     const old = slots[kind].pending;
-    if (old) URL.revokeObjectURL(old.url);
-    setSlot(kind, { pending: { ...prepared, url: URL.createObjectURL(prepared.blob) } });
+    if (old) revokePending(old);
+    setSlot(kind, { pending: { ...prepared, url, previewUrl } });
     // Lampiran = dokumen sudah diterima. SSS tetap bisa mengubah centangnya.
     setF((p) => ({ ...p, documents: { ...p.documents, [DOC_KEY[kind]]: true } }));
     void runOcr(kind, file);
@@ -134,7 +152,7 @@ export function RegistrationForm({
   function onRemove(kind: LegalDocKind) {
     const s = slots[kind];
     if (s.pending) {
-      URL.revokeObjectURL(s.pending.url);
+      revokePending(s.pending);
       setSlot(kind, { pending: null, ocr: { state: "idle" } });
     } else if (s.existing) {
       setSlot(kind, { removeExisting: true, ocr: { state: "idle" } });
@@ -181,7 +199,7 @@ export function RegistrationForm({
           fd.set("file", s.pending.blob, s.pending.name);
           const up = await uploadRegistrationAttachmentAction(id, fd);
           if (!up.ok) return setError(`Draf tersimpan, tetapi lampiran ${LEGAL_DOC_LABELS[kind]} gagal diunggah: ${up.error}`);
-          URL.revokeObjectURL(s.pending.url);
+          revokePending(s.pending);
           setSlot(kind, { pending: null, existing: up.attachment ?? null, removeExisting: false });
         } else if (s.existing && s.removeExisting) {
           const rm = await removeRegistrationAttachmentAction(s.existing.id);
@@ -216,8 +234,8 @@ export function RegistrationForm({
         <div>
           <h2 className="section-title">Dokumen legal</h2>
           <p className="mt-0.5 text-[13px] text-mute">
-            Lampirkan gambar dokumen dari customer. Teksnya dibaca otomatis (OCR) di browser Anda untuk membantu mengisi form; gambar
-            tidak dikirim ke layanan luar. Hasil OCR hanya saran: cocokkan dengan dokumen aslinya.
+            Lampirkan gambar (JPG/PNG) atau PDF dokumen dari customer. Teksnya dibaca otomatis di browser Anda untuk membantu
+            mengisi form; file tidak dikirim ke layanan luar. Hasil OCR hanya saran: cocokkan dengan dokumen aslinya.
           </p>
         </div>
         <LegalDocUploader slots={slots} pkp={f.pkp} disabled={pending} onFile={onFile} onRemove={onRemove} onReadAgain={onReadAgain} />
@@ -308,7 +326,7 @@ export function RegistrationForm({
               </label>
             ))}
           </div>
-          <p className="mt-1 text-xs text-mute">Tercentang otomatis saat gambarnya dilampirkan.</p>
+          <p className="mt-1 text-xs text-mute">Tercentang otomatis saat filenya dilampirkan.</p>
         </fieldset>
         <div>
           <label htmlFor="rg-top" className="field-label">TOP yang diminta customer</label>

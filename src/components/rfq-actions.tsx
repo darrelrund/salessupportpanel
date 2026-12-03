@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { acceptRfqAction, cancelRfqAction } from "@/app/(app)/rfq/actions";
+import { cancelRfqAction } from "@/app/(app)/rfq/actions";
 
 /** Aksi RFQ sesuai hak pengguna (dicek ulang di server). */
 export function RfqActions({
@@ -42,9 +42,8 @@ export function RfqActions({
           <button type="button" className="btn btn-danger" onClick={() => setCancelling(true)} disabled={pending}>Batalkan RFQ</button>
         )}
         {canAccept && (
-          <button type="button" className="btn btn-primary" onClick={() => run(() => acceptRfqAction(rfqId))} disabled={pending}>
-            {pending ? "Memproses…" : "Terima RFQ"}
-          </button>
+          // Menerima RFQ = membalas penerimaan ke Sales (SOP), lewat form "Balasan ke Sales" di halaman ini.
+          <a href="#balas" className="btn btn-primary">Terima &amp; balas ↓</a>
         )}
         {canQuote && <Link href={`/quotations/new?rfq=${rfqId}`} className="btn btn-primary">Buat Quotation dari RFQ</Link>}
       </div>

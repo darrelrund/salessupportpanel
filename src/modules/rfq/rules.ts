@@ -61,3 +61,16 @@ export function quotationInputFromRfq(rfq: RfqData): QuotationInput {
     delivery: { terms: rfq.delivery.terms, city: rfq.delivery.city },
   };
 }
+
+/**
+ * Hak membalas RFQ ke Sales (fungsi murni):
+ * - "accept": RFQ masih NEW → SSS mana pun boleh "Terima & balas" (menerima + membalas dalam satu langkah).
+ * - "reply": RFQ sudah diterima / dibuatkan Quotation → hanya SSS yang menanganinya.
+ * - null: tidak boleh (bukan SSS, RFQ dibatalkan, atau ditangani SSS lain).
+ */
+export function replyPermission(rfq: RfqState, actor: RfqActor): "accept" | "reply" | null {
+  if (actor.role !== "SSS") return null;
+  if (rfq.status === "NEW") return "accept";
+  if ((rfq.status === "ACCEPTED" || rfq.status === "QUOTED") && rfq.assignedToId === actor.id) return "reply";
+  return null;
+}

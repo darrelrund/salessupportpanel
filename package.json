@@ -15,7 +15,7 @@
     "test:watch": "vitest",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
-    "postinstall": "prisma generate && node scripts/copy-tesseract-assets.mjs"
+    "postinstall": "prisma generate && node scripts/copy-ocr-assets.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -27,6 +27,7 @@
     "bcryptjs": "^3.0.2",
     "iron-session": "^8.0.4",
     "next": "^15.5.0",
+    "pdfjs-dist": "^5.7.284",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "server-only": "^0.0.1",
