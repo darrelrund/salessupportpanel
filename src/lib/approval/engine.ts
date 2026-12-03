@@ -1,6 +1,6 @@
 import type { ApprovalAction, DocumentStatus, DocumentType, Role } from "@prisma/client";
 import { UserFacingError } from "@/lib/errors";
-import { getFlow } from "./flows";
+import { ROLE_LABELS } from "@/lib/roles";
 
 /**
  * Approval engine: fungsi murni tanpa akses DB, supaya mudah dites.
@@ -8,8 +8,11 @@ import { getFlow } from "./flows";
  * Aturan (lihat CLAUDE.md):
  * - Aksi hanya APPROVE / REJECT / RETURN.
  * - Catatan wajib untuk REJECT dan RETURN.
- * - Tidak ada auto-approve: setiap step butuh aksi manual dari peran yang tepat.
+ * - Tidak ada auto-approve: setiap step di `chain` butuh aksi manual dari peran yang tepat.
  * - Pengaju tidak boleh bertindak atas dokumennya sendiri.
+ *
+ * Jalur (`chain`) ditentukan modul dokumen saat diajukan (mis. SPH rutin vs SPH khusus)
+ * dan disimpan di dokumen, sehingga tidak berubah selama proses approval berjalan.
  */
 
 export class ApprovalError extends UserFacingError {
@@ -22,6 +25,7 @@ export class ApprovalError extends UserFacingError {
 export type DocState = {
   type: DocumentType;
   status: DocumentStatus;
+  chain: Role[];
   currentStep: number;
   createdById: string;
 };
@@ -31,12 +35,17 @@ export type Actor = { id: string; role: Role };
 export type TransitionResult = {
   status: DocumentStatus;
   currentStep: number;
+  currentRole: Role | null;
   /** Step yang baru saja ditindak (untuk riwayat approval). */
   actedStep: number;
   requiredRole: Role;
 };
 
 export const NOTE_REQUIRED_ACTIONS: readonly ApprovalAction[] = ["REJECT", "RETURN"];
+
+export function stepLabel(role: Role): string {
+  return `Approval ${ROLE_LABELS[role]}`;
+}
 
 export function normalizeNote(note: string | null | undefined): string | null {
   const trimmed = note?.trim() ?? "";
@@ -46,7 +55,7 @@ export function normalizeNote(note: string | null | undefined): string | null {
 export function canAct(doc: DocState, actor: Actor): boolean {
   if (doc.status !== "IN_REVIEW") return false;
   if (doc.createdById === actor.id) return false;
-  return getFlow(doc.type)[doc.currentStep]?.role === actor.role;
+  return doc.chain[doc.currentStep] === actor.role;
 }
 
 export function transition(
@@ -58,15 +67,14 @@ export function transition(
   if (doc.status !== "IN_REVIEW") {
     throw new ApprovalError("Dokumen tidak sedang dalam proses approval.");
   }
-  const flow = getFlow(doc.type);
-  const step = flow[doc.currentStep];
-  if (!step) throw new ApprovalError("Step approval tidak valid.");
+  const required = doc.chain[doc.currentStep];
+  if (!required) throw new ApprovalError("Step approval tidak valid.");
 
   if (doc.createdById === actor.id) {
     throw new ApprovalError("Pengaju tidak boleh menindak dokumennya sendiri.");
   }
-  if (step.role !== actor.role) {
-    throw new ApprovalError(`Step ini harus ditindak oleh ${step.label}.`);
+  if (required !== actor.role) {
+    throw new ApprovalError(`Step ini harus ditindak oleh ${ROLE_LABELS[required]}.`);
   }
 
   const note = normalizeNote(rawNote);
@@ -74,18 +82,19 @@ export function transition(
     throw new ApprovalError("Catatan wajib diisi untuk Tolak atau Kembalikan.");
   }
 
-  const base = { actedStep: doc.currentStep, requiredRole: step.role };
+  const base = { actedStep: doc.currentStep, requiredRole: required };
   switch (action) {
     case "APPROVE": {
       const next = doc.currentStep + 1;
-      return next < flow.length
-        ? { ...base, status: "IN_REVIEW", currentStep: next }
-        : { ...base, status: "APPROVED", currentStep: doc.currentStep };
+      const nextRole = doc.chain[next];
+      return nextRole
+        ? { ...base, status: "IN_REVIEW", currentStep: next, currentRole: nextRole }
+        : { ...base, status: "APPROVED", currentStep: doc.currentStep, currentRole: null };
     }
     case "REJECT":
-      return { ...base, status: "REJECTED", currentStep: doc.currentStep };
+      return { ...base, status: "REJECTED", currentStep: doc.currentStep, currentRole: null };
     case "RETURN":
-      return { ...base, status: "RETURNED", currentStep: 0 };
+      return { ...base, status: "RETURNED", currentStep: 0, currentRole: null };
     default: {
       const exhaustive: never = action;
       throw new ApprovalError(`Aksi tidak dikenal: ${String(exhaustive)}`);
@@ -93,17 +102,29 @@ export function transition(
   }
 }
 
-/** Pengaju mengajukan draft, atau mengajukan ulang setelah dikembalikan. Selalu mulai dari step 0. */
-export function submit(doc: DocState, actor: Actor): { status: DocumentStatus; currentStep: number } {
+/**
+ * Pengaju mengajukan draft, atau mengajukan ulang setelah dikembalikan.
+ * `chain` dihitung ulang oleh modul dokumen setiap kali diajukan. Selalu mulai dari step 0.
+ */
+export function submit(
+  doc: Pick<DocState, "status" | "createdById">,
+  actor: Actor,
+  chain: Role[],
+): { status: DocumentStatus; chain: Role[]; currentStep: number; currentRole: Role } {
   if (doc.createdById !== actor.id) {
     throw new ApprovalError("Hanya pengaju yang dapat mengajukan dokumen ini.");
   }
   if (doc.status !== "DRAFT" && doc.status !== "RETURNED") {
     throw new ApprovalError("Hanya draft atau dokumen yang dikembalikan yang dapat diajukan.");
   }
-  return { status: "IN_REVIEW", currentStep: 0 };
+  const first = chain[0];
+  if (!first) throw new ApprovalError("Jalur approval kosong. Dokumen tidak boleh lolos tanpa approval.");
+  if (chain.includes(actor.role)) {
+    throw new ApprovalError("Pengaju tidak boleh berada di jalur approval dokumennya sendiri.");
+  }
+  return { status: "IN_REVIEW", chain: [...chain], currentStep: 0, currentRole: first };
 }
 
-export function isEditableBy(doc: DocState, actor: Actor): boolean {
+export function isEditableBy(doc: Pick<DocState, "status" | "createdById">, actor: Actor): boolean {
   return doc.createdById === actor.id && (doc.status === "DRAFT" || doc.status === "RETURNED");
 }

@@ -15,7 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <nav className="flex gap-4 text-sm">
             <Link href="/tasks" className="hover:underline">Antrean Tugas</Link>
             <Link href="/quotations" className="hover:underline">Penawaran (SPH)</Link>
-            {user.role === "SALES" && (
+            {user.role === "SSS" && (
               <Link href="/quotations/new" className="hover:underline">+ Buat SPH</Link>
             )}
           </nav>

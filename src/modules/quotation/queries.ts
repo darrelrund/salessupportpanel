@@ -3,9 +3,9 @@ import type { CurrentUser } from "@/lib/auth";
 import { getOdooAdapter } from "@/lib/odoo";
 import { countRepeatOrders } from "./top";
 
-/** Sales hanya melihat SPH miliknya. Peran lain (SSS, Leader) melihat semua SPH. */
+/** Draft hanya terlihat oleh pembuatnya. SPH yang sudah diajukan terlihat oleh semua peran. */
 function visibilityFilter(user: CurrentUser) {
-  return user.role === "SALES" ? { createdById: user.id } : {};
+  return { OR: [{ status: { not: "DRAFT" as const } }, { createdById: user.id }] };
 }
 
 export async function listQuotations(user: CurrentUser) {

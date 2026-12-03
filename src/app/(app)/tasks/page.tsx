@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getTaskQueue } from "@/lib/approval/queue";
-import { getFlow } from "@/lib/approval/flows";
+import { stepLabel } from "@/lib/approval/engine";
 import { formatDateTime } from "@/lib/format";
 import { StatusBadge } from "@/components/status-badge";
 
@@ -32,8 +32,8 @@ export default async function TasksPage() {
             <tbody>
               {tasks.map((doc) => {
                 const todo =
-                  doc.status === "IN_REVIEW"
-                    ? getFlow(doc.type)[doc.currentStep]?.label
+                  doc.status === "IN_REVIEW" && doc.currentRole
+                    ? stepLabel(doc.currentRole)
                     : doc.status === "RETURNED"
                       ? "Revisi & ajukan ulang"
                       : "Lengkapi & ajukan";

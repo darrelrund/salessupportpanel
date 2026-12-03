@@ -9,7 +9,10 @@ const USERS: { email: string; name: string; role: Role }[] = [
   { email: "sales2@greenchem.test", name: "Budi (Sales)", role: "SALES" },
   { email: "sss@greenchem.test", name: "Dewi (SSS)", role: "SSS" },
   { email: "leader.ss@greenchem.test", name: "Rina (Leader SS)", role: "LEADER_SS" },
+  { email: "sss2@greenchem.test", name: "Andi (SSS)", role: "SSS" },
   { email: "leader.bisnis@greenchem.test", name: "Hendra (Leader Bisnis)", role: "LEADER_BISNIS" },
+  { email: "cco@greenchem.test", name: "Wulan (CCO)", role: "CCO" },
+  { email: "ceo@greenchem.test", name: "Agus (CEO)", role: "CEO" },
 ];
 
 async function main() {

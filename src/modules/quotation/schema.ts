@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { SPECIAL_TYPES } from "./rules";
 import { TOP_OPTIONS } from "./top";
 
-/** Input form SPH dari Sales. Dipakai di client (form) dan server (validasi ulang). */
+/** Input form SPH dari SSS. Dipakai di client (form) dan server (validasi ulang). */
 export const quotationInputSchema = z.object({
   customerId: z.string().min(1, "Customer wajib dipilih"),
   items: z
@@ -10,17 +11,19 @@ export const quotationInputSchema = z.object({
         productId: z.string().min(1, "Produk wajib dipilih"),
         qty: z.coerce.number().positive("Qty harus lebih dari 0"),
         unitPrice: z.coerce.number().int("Harga harus bilangan bulat (Rupiah)").nonnegative("Harga tidak boleh negatif"),
+        discount: z.coerce.number().min(0, "Diskon minimal 0%").max(100, "Diskon maksimal 100%").default(0),
       }),
     )
     .min(1, "Minimal 1 item"),
   top: z.enum(TOP_OPTIONS),
-  validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal berlaku wajib diisi"),
+  validityDays: z.coerce.number().int("Masa berlaku harus bilangan bulat").min(1, "Masa berlaku minimal 1 hari").max(365).default(30),
+  specialTypes: z.array(z.enum(SPECIAL_TYPES)).default([]),
   notes: z.string().max(2000).optional().default(""),
 });
 
 export type QuotationInput = z.infer<typeof quotationInputSchema>;
 
-/** Data SPH yang disimpan di Document.data: input + snapshot data Odoo saat disimpan. */
+/** Data SPH yang disimpan di Document.data: input + snapshot data Odoo + hasil aturan saat disimpan. */
 export const quotationDataSchema = quotationInputSchema.extend({
   customer: z.object({
     id: z.string(),
@@ -37,10 +40,14 @@ export const quotationDataSchema = quotationInputSchema.extend({
       uom: z.string(),
       qty: z.number(),
       unitPrice: z.number(),
+      discount: z.number().default(0),
+      netPrice: z.number().optional(),
       subtotal: z.number(),
     }),
   ),
   repeatOrderCount: z.number().int(),
+  topException: z.boolean().default(false),
+  specialReasons: z.array(z.string()).default([]),
   total: z.number(),
 });
 

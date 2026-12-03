@@ -2,8 +2,9 @@ import type { OdooSaleOrder } from "@/lib/odoo";
 
 /**
  * Aturan TOP (Term of Payment), lihat CLAUDE.md:
- * - Customer baru wajib CBD.
- * - TOP kredit baru boleh jika customer punya ≥ 3 repeat order.
+ * - Standar: customer dengan < 3 repeat order memakai CBD.
+ * - TOP kredit untuk customer < 3 repeat order BOLEH dipilih, tetapi SPH ditandai "TOP di luar standar"
+ *   dan Leader Bisnis yang memutuskan saat approval. Sistem tidak memblokir dan tidak menyetujui sendiri.
  * - Repeat order = sales order berstatus confirmed/done, sepanjang waktu.
  */
 export const TOP_OPTIONS = ["CBD", "NET14", "NET30", "NET45"] as const;
@@ -24,10 +25,12 @@ export function countRepeatOrders(orders: readonly OdooSaleOrder[]): number {
   return orders.filter((o) => COUNTED_STATES.has(o.state)).length;
 }
 
-export function allowedTopOptions(repeatOrderCount: number): TopOption[] {
+/** TOP yang sesuai standar untuk jumlah repeat order ini. */
+export function standardTopOptions(repeatOrderCount: number): TopOption[] {
   return repeatOrderCount >= REPEAT_ORDER_THRESHOLD ? [...TOP_OPTIONS] : ["CBD"];
 }
 
-export function isTopAllowed(top: TopOption, repeatOrderCount: number): boolean {
-  return allowedTopOptions(repeatOrderCount).includes(top);
+/** true bila TOP kredit dipilih untuk customer yang belum mencapai 3 repeat order. */
+export function isTopException(top: TopOption, repeatOrderCount: number): boolean {
+  return !standardTopOptions(repeatOrderCount).includes(top);
 }

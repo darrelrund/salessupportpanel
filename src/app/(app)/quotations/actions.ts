@@ -12,7 +12,7 @@ export async function saveQuotationAction(
   input: unknown,
 ): Promise<ActionResult & { id?: string }> {
   try {
-    const user = await requireRole("SALES");
+    const user = await requireRole("SSS");
     let id = documentId;
     if (id) {
       await updateQuotationDraft(user, id, input);
@@ -29,7 +29,7 @@ export async function saveQuotationAction(
 
 export async function submitQuotationAction(documentId: string): Promise<ActionResult> {
   try {
-    const user = await requireRole("SALES");
+    const user = await requireRole("SSS");
     await submitQuotation(user, documentId);
     revalidatePath(`/quotations/${documentId}`);
     revalidatePath("/tasks");

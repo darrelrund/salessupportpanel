@@ -14,7 +14,7 @@ export default async function QuotationsPage() {
     <section>
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Penawaran (SPH)</h1>
-        {user.role === "SALES" && (
+        {user.role === "SSS" && (
           <Link href="/quotations/new" className="btn-primary">+ Buat SPH</Link>
         )}
       </div>
@@ -45,9 +45,15 @@ export default async function QuotationsPage() {
                     <Link href={`/quotations/${doc.id}`} className="text-emerald-700 hover:underline">
                       {doc.number ?? "(draft)"}
                     </Link>
+                    {data.specialReasons.length > 0 && (
+                      <span className="ml-1 rounded bg-violet-100 px-1.5 py-0.5 font-sans text-[10px] font-medium text-violet-800">Khusus</span>
+                    )}
                   </td>
                   <td className="px-4 py-2">{data.customer.name}</td>
-                  <td className="px-4 py-2">{TOP_LABELS[data.top]}</td>
+                  <td className="px-4 py-2">
+                    {TOP_LABELS[data.top]}
+                    {data.topException && <span className="ml-1 text-xs text-amber-700">(di luar standar)</span>}
+                  </td>
                   <td className="px-4 py-2 text-right">{formatRupiah(data.total)}</td>
                   <td className="px-4 py-2">{doc.createdBy.name}</td>
                   <td className="px-4 py-2"><StatusBadge status={doc.status} /></td>

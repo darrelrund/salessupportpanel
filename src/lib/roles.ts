@@ -5,4 +5,6 @@ export const ROLE_LABELS: Record<Role, string> = {
   SSS: "SSS",
   LEADER_SS: "Leader SS",
   LEADER_BISNIS: "Leader Bisnis",
+  CCO: "CCO",
+  CEO: "CEO",
 };

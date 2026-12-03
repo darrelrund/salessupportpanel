@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { canAct, isEditableBy } from "@/lib/approval/engine";
-import { getFlow } from "@/lib/approval/flows";
-import { ACTION_LABELS, formatDate, formatDateTime, formatRupiah, STATUS_LABELS } from "@/lib/format";
+import { canAct, isEditableBy, stepLabel } from "@/lib/approval/engine";
+import { ACTION_LABELS, formatDateTime, formatRupiah, STATUS_LABELS } from "@/lib/format";
 import { ROLE_LABELS } from "@/lib/roles";
 import { StatusBadge } from "@/components/status-badge";
 import { ApprovalPanel } from "@/components/approval-panel";
 import { SubmitQuotationButton } from "@/components/submit-quotation-button";
 import { getQuotationForViewer } from "@/modules/quotation/queries";
-import { parseQuotationData } from "@/modules/quotation/service";
+import { chainFor, parseQuotationData } from "@/modules/quotation/service";
 import { TOP_LABELS } from "@/modules/quotation/top";
 
 export default async function QuotationDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -19,7 +18,8 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
   if (!doc) notFound();
 
   const data = parseQuotationData(doc.data);
-  const flow = getFlow(doc.type);
+  // Dokumen yang sedang/sudah diproses memakai jalur yang tersimpan; draft menampilkan pratinjau jalur.
+  const chain = doc.chain.length > 0 && doc.status !== "DRAFT" && doc.status !== "RETURNED" ? doc.chain : chainFor(data);
   const editable = isEditableBy(doc, user);
   const lastReturn = doc.status === "RETURNED" ? doc.approvals.findLast((a) => a.action === "RETURN") : undefined;
 
@@ -47,7 +47,23 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
         </div>
       )}
 
-      {canAct(doc, user) && <ApprovalPanel documentId={doc.id} stepLabel={flow[doc.currentStep]?.label ?? ""} />}
+      {(data.topException || data.specialReasons.length > 0) && (
+        <div className="space-y-2">
+          {data.topException && (
+            <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <strong>TOP di luar standar:</strong> {TOP_LABELS[data.top]} untuk customer dengan {data.repeatOrderCount}{" "}
+              repeat order (standar: CBD sampai 3 repeat order). Keputusan ada di Leader Bisnis.
+            </p>
+          )}
+          {data.specialReasons.length > 0 && (
+            <p className="rounded-md border border-violet-300 bg-violet-50 p-3 text-sm text-violet-900">
+              <strong>SPH khusus:</strong> {data.specialReasons.join(", ")}.
+            </p>
+          )}
+        </div>
+      )}
+
+      {canAct(doc, user) && <ApprovalPanel documentId={doc.id} stepLabel={stepLabel(doc.chain[doc.currentStep]!)} />}
 
       <div className="grid gap-4 md:grid-cols-3">
         <div className="card md:col-span-2">
@@ -59,7 +75,10 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
         <div className="card space-y-1 text-sm">
           <p><span className="text-slate-500">TOP:</span> {TOP_LABELS[data.top]}</p>
           <p><span className="text-slate-500">Repeat order:</span> {data.repeatOrderCount}</p>
-          <p><span className="text-slate-500">Berlaku sampai:</span> {formatDate(data.validUntil)}</p>
+          <p><span className="text-slate-500">Masa berlaku:</span> {data.validityDays} hari</p>
+          {data.specialTypes.length > 0 && (
+            <p><span className="text-slate-500">Jenis khusus:</span> {data.specialTypes.join(", ")}</p>
+          )}
         </div>
       </div>
 
@@ -72,6 +91,8 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
               <th className="pb-2 text-right">Qty</th>
               <th className="pb-2">Satuan</th>
               <th className="pb-2 text-right">Harga</th>
+              <th className="pb-2 text-right">Diskon</th>
+              <th className="pb-2 text-right">Harga net</th>
               <th className="pb-2 text-right">Subtotal</th>
             </tr>
           </thead>
@@ -83,13 +104,15 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
                 <td className="py-2 text-right">{l.qty}</td>
                 <td className="py-2">{l.uom}</td>
                 <td className="py-2 text-right">{formatRupiah(l.unitPrice)}</td>
+                <td className="py-2 text-right">{l.discount}%</td>
+                <td className="py-2 text-right">{formatRupiah(l.netPrice ?? l.unitPrice)}</td>
                 <td className="py-2 text-right">{formatRupiah(l.subtotal)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="border-t border-slate-200 font-semibold">
-              <td colSpan={5} className="pt-2 text-right">Total</td>
+              <td colSpan={7} className="pt-2 text-right">Total</td>
               <td className="pt-2 text-right">{formatRupiah(data.total)}</td>
             </tr>
           </tfoot>
@@ -101,7 +124,11 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
         <div className="card">
           <h2 className="mb-3 font-medium">Alur approval</h2>
           <ol className="space-y-2 text-sm">
-            {flow.map((step, i) => {
+            <li className="flex items-center gap-2">
+              <span className={`h-2.5 w-2.5 rounded-full ${doc.status === "DRAFT" || doc.status === "RETURNED" ? "bg-blue-600" : "bg-emerald-600"}`} />
+              Diajukan oleh {doc.createdBy.name} <span className="text-slate-500">(SSS)</span>
+            </li>
+            {chain.map((role, i) => {
               const state =
                 doc.status === "APPROVED" || (doc.status === "IN_REVIEW" && i < doc.currentStep)
                   ? "done"
@@ -115,7 +142,7 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
                       state === "done" ? "bg-emerald-600" : state === "active" ? "bg-blue-600" : "bg-slate-300"
                     }`}
                   />
-                  {step.label} <span className="text-slate-500">({ROLE_LABELS[step.role]})</span>
+                  {stepLabel(role)} <span className="text-slate-500">({ROLE_LABELS[role]})</span>
                   {state === "active" && <span className="text-xs text-blue-700">menunggu</span>}
                 </li>
               );

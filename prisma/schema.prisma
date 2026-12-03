@@ -12,6 +12,8 @@ enum Role {
   SSS
   LEADER_SS
   LEADER_BISNIS
+  CCO
+  CEO
 }
 
 enum DocumentType {
@@ -54,8 +56,13 @@ model Document {
   /// Diisi saat pertama kali disubmit. Tidak pernah di-reuse.
   number      String?        @unique
   status      DocumentStatus @default(DRAFT)
-  /// Index step aktif pada alur approval jenis dokumen ini (lihat src/lib/approval/flows.ts).
+  /// Jalur approval dokumen ini (urutan peran), ditetapkan saat diajukan dari aturan modulnya.
+  /// Disimpan per dokumen karena jalur bisa berbeda (mis. SPH rutin vs SPH khusus).
+  chain       Role[]         @default([])
+  /// Index step aktif pada `chain`.
   currentStep Int            @default(0)
+  /// Peran yang sedang ditunggu (= chain[currentStep] saat IN_REVIEW, null selain itu). Dipakai antrean tugas.
+  currentRole Role?
   title       String
   data        Json
   createdById String
@@ -66,7 +73,7 @@ model Document {
 
   approvals ApprovalRecord[]
 
-  @@index([type, status, currentStep])
+  @@index([status, currentRole])
   @@index([createdById, status])
 }
 

@@ -6,7 +6,8 @@ import { getOdooAdapter, type OdooAdapter } from "@/lib/odoo";
 import { isEditableBy, submit, type Actor } from "@/lib/approval/engine";
 import { UserFacingError } from "@/lib/errors";
 import { quotationDataSchema, quotationInputSchema, type QuotationData } from "./schema";
-import { countRepeatOrders, isTopAllowed, REPEAT_ORDER_THRESHOLD, TOP_LABELS } from "./top";
+import { quotationChain, specialReasons } from "./rules";
+import { countRepeatOrders, isTopException } from "./top";
 
 export class QuotationError extends UserFacingError {
   constructor(message: string) {
@@ -16,7 +17,7 @@ export class QuotationError extends UserFacingError {
 }
 
 /**
- * Validasi input + ambil data terbaru dari Odoo + cek aturan TOP di server.
+ * Validasi input + ambil data terbaru dari Odoo + hitung tanda TOP dan alasan SPH khusus di server.
  * Dipanggil saat simpan draft DAN saat submit (riwayat order bisa berubah).
  */
 export async function buildQuotationData(
@@ -33,17 +34,12 @@ export async function buildQuotationData(
   if (!customer) throw new QuotationError("Customer tidak ditemukan di Odoo.");
 
   const repeatOrderCount = countRepeatOrders(await odoo.getOrderHistory(customer.id));
-  if (!isTopAllowed(input.top, repeatOrderCount)) {
-    throw new QuotationError(
-      `${TOP_LABELS[input.top]} tidak diizinkan: customer baru wajib CBD, TOP kredit baru boleh setelah ` +
-        `${REPEAT_ORDER_THRESHOLD} repeat order (customer ini: ${repeatOrderCount}).`,
-    );
-  }
 
   const lines = await Promise.all(
     input.items.map(async (item) => {
       const product = await odoo.getProduct(item.productId);
       if (!product) throw new QuotationError(`Produk ${item.productId} tidak ditemukan di Odoo.`);
+      const netPrice = Math.round(item.unitPrice * (1 - item.discount / 100));
       return {
         productId: product.id,
         code: product.code,
@@ -51,7 +47,9 @@ export async function buildQuotationData(
         uom: product.uom,
         qty: item.qty,
         unitPrice: item.unitPrice,
-        subtotal: Math.round(item.qty * item.unitPrice),
+        discount: item.discount,
+        netPrice,
+        subtotal: Math.round(item.qty * netPrice),
       };
     }),
   );
@@ -61,8 +59,23 @@ export async function buildQuotationData(
     customer,
     lines,
     repeatOrderCount,
+    topException: isTopException(input.top, repeatOrderCount),
+    specialReasons: specialReasons(ruleInput(input)),
     total: lines.reduce((sum, l) => sum + l.subtotal, 0),
   });
+}
+
+function ruleInput(input: { validityDays: number; items: { discount: number }[]; specialTypes: string[] }) {
+  return {
+    validityDays: input.validityDays,
+    discounts: input.items.map((i) => i.discount),
+    specialTypes: input.specialTypes,
+  };
+}
+
+/** Jalur approval SPH berdasarkan isinya (rutin vs khusus). */
+export function chainFor(data: QuotationData) {
+  return quotationChain(ruleInput(data));
 }
 
 function titleOf(data: QuotationData) {
@@ -70,7 +83,7 @@ function titleOf(data: QuotationData) {
 }
 
 export async function createQuotationDraft(actor: Actor, rawInput: unknown) {
-  if (actor.role !== "SALES") throw new QuotationError("Hanya Sales yang dapat membuat SPH.");
+  if (actor.role !== "SSS") throw new QuotationError("SPH dibuat oleh Sales Support Specialist (SSS).");
   const data = await buildQuotationData(rawInput);
   return prisma.$transaction(async (tx) => {
     const doc = await tx.document.create({
@@ -127,7 +140,7 @@ export async function submitQuotation(actor: Actor, documentId: string) {
   return prisma.$transaction(async (tx) => {
     const doc = await tx.document.findUnique({ where: { id: documentId } });
     if (!doc) throw new QuotationError("SPH tidak ditemukan.");
-    const next = submit(doc, actor);
+    const next = submit(doc, actor, chainFor(data));
     const number = doc.number ?? (await nextDocumentNumber(tx, "SPH"));
 
     const updated = await tx.document.updateMany({
@@ -149,7 +162,7 @@ export async function submitQuotation(actor: Actor, documentId: string) {
       entityId: doc.id,
       fromStatus: doc.status,
       toStatus: next.status,
-      metadata: { number },
+      metadata: { number, chain: next.chain, topException: data.topException, specialReasons: data.specialReasons },
     });
     return number;
   });

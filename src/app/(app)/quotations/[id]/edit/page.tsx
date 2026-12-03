@@ -4,7 +4,6 @@ import { isEditableBy } from "@/lib/approval/engine";
 import { QuotationForm } from "@/components/quotation-form";
 import { getQuotationForViewer, getQuotationFormOptions } from "@/modules/quotation/queries";
 import { parseQuotationData } from "@/modules/quotation/service";
-import { defaultValidUntil } from "@/modules/quotation/defaults";
 
 export default async function EditQuotationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,12 +20,12 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
       <QuotationForm
         options={options}
         documentId={doc.id}
-        defaultValidUntil={defaultValidUntil()}
         initial={{
           customerId: data.customerId,
           items: data.items,
           top: data.top,
-          validUntil: data.validUntil,
+          validityDays: data.validityDays,
+          specialTypes: data.specialTypes,
           notes: data.notes,
         }}
       />
