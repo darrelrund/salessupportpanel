@@ -10,12 +10,16 @@ import {
 } from "@/modules/customer-registration/attachments";
 import { createRegistrationDraft, updateRegistrationDraft } from "@/modules/customer-registration/service";
 
-export async function saveRegistrationAction(documentId: string | null, input: unknown): Promise<ActionResult & { id?: string }> {
+export async function saveRegistrationAction(
+  documentId: string | null,
+  input: unknown,
+  rfqId?: string | null,
+): Promise<ActionResult & { id?: string }> {
   try {
     const user = await requireRole("SSS");
     let id = documentId;
     if (id) await updateRegistrationDraft(user, id, input);
-    else id = (await createRegistrationDraft(user, input)).id;
+    else id = (await createRegistrationDraft(user, input, rfqId)).id;
     revalidatePath("/", "layout");
     return { ok: true, id };
   } catch (e) {

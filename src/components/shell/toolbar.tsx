@@ -8,7 +8,7 @@ import { IconFilter, IconFirst, IconHelp, IconLast, IconLink, IconNext, IconPrev
 import { useDropdown } from "./use-dropdown";
 
 export const toolBtn =
-  "relative grid h-9 w-9 place-items-center rounded-md text-side-ink transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:outline-[#3db89d] disabled:pointer-events-none disabled:opacity-30";
+  "relative grid h-9 w-9 place-items-center rounded-md text-bar-ink transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:outline-bar-acc disabled:pointer-events-none disabled:opacity-30";
 
 export const ToolSep = () => <span aria-hidden="true" className="mx-1 h-5 w-px flex-none bg-white/15" />;
 
@@ -67,7 +67,7 @@ function RecordNavigator() {
       <NavButton href={nav?.prev ?? null} label={`${what} sebelumnya ( [ )`}>
         <IconPrev />
       </NavButton>
-      <span className="hidden min-w-[64px] px-1 text-center text-[12px] text-side-mute tabular-nums xl:inline" aria-live="polite">
+      <span className="hidden min-w-[64px] px-1 text-center text-[12px] text-bar-mute tabular-nums xl:inline" aria-live="polite">
         {nav ? (nav.index ? `${nav.index} / ${nav.total}` : `${nav.total} data`) : "—"}
       </span>
       <NavButton href={nav?.next ?? null} label={`${what} berikutnya ( ] )`}>

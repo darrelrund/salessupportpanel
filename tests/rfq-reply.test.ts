@@ -66,7 +66,7 @@ describe("template balasan RFQ", () => {
 describe("replyPermission", () => {
   const sss = { id: "s1", role: "SSS" as const };
   const sss2 = { id: "s2", role: "SSS" as const };
-  const base = { requestedById: "u1", assignedToId: null };
+  const base = { requestedById: "u1", assignedToId: null, customerId: "C001" };
 
   it("RFQ baru: SSS mana pun boleh terima & balas; peran lain tidak", () => {
     expect(replyPermission({ ...base, status: "NEW" }, sss)).toBe("accept");

@@ -14,6 +14,8 @@ import { SubmitDocumentButton } from "@/components/submit-document-button";
 import { customerQuotationHistory } from "@/modules/quotation/history";
 import { getQuotationForViewer, listQuotationsForCustomer } from "@/modules/quotation/queries";
 import { chainFor, parseQuotationData } from "@/modules/quotation/service";
+import { quotationGaps } from "@/modules/quotation/rules";
+import { CREDIT_WARN_PCT } from "@/modules/credit-limit/rules";
 import { TOP_LABELS } from "@/modules/quotation/top";
 import { DELIVERY_LABELS } from "@/modules/shipping/schema";
 
@@ -50,6 +52,8 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
   const editable = isEditableBy(doc, user);
   const special = data.specialReasons.length > 0;
   const thisMaxDiscount = Math.max(0, ...data.items.map((i) => i.discount));
+  const gaps = editable ? quotationGaps(data) : [];
+  const d = data.delivery;
 
   return (
     <>
@@ -58,17 +62,18 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
         eyebrow={<span className="font-mono">{doc.number ?? "Draf · nomor diberikan saat diajukan"}</span>}
         title={data.customer.name}
         actions={
-          editable ? (
-            <>
-              <Link href={`/quotations/${doc.id}/edit`} className="btn">Ubah</Link>
-              <SubmitDocumentButton documentId={doc.id} resubmit={doc.status === "RETURNED"} />
-            </>
-          ) : (
-            doc.status === "APPROVED" &&
-            user.role === "SSS" && (
-              <Link href={`/purchase-orders/new?quotation=${doc.id}`} className="btn">Catat PO customer</Link>
-            )
-          )
+          <>
+            <Link href={`/quotations/${doc.id}/letter`} className="btn">Quotation Letter</Link>
+            {editable ? (
+              <>
+                <Link href={`/quotations/${doc.id}/edit`} className="btn">Ubah</Link>
+                <SubmitDocumentButton documentId={doc.id} resubmit={doc.status === "RETURNED"} />
+              </>
+            ) : (
+              doc.status === "APPROVED" &&
+              user.role === "SSS" && <Link href={`/purchase-orders/new?quotation=${doc.id}`} className="btn">Catat PO customer</Link>
+            )}
+          </>
         }
       >
         <span className="flex flex-wrap items-center gap-2">
@@ -85,6 +90,20 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
 
       <DocumentWorkflow doc={doc} user={user} previewChain={chain} />
 
+      {gaps.length > 0 && (
+        <div className="callout callout-warn">
+          <strong>Belum bisa diajukan.</strong> Lengkapi dulu: {gaps.join(", ")}.{" "}
+          <Link href={`/quotations/${doc.id}/edit`} className="font-semibold underline">Ubah Quotation</Link>
+        </div>
+      )}
+      {data.credit.warn && (
+        <div className="callout callout-warn">
+          <strong>Credit limit di atas {CREDIT_WARN_PCT}%:</strong> piutang {formatRupiah(data.credit.outstanding)} + nilai Quotation ={" "}
+          {formatRupiah(data.credit.exposure)}
+          {data.credit.pct !== null ? ` (${data.credit.pct.toLocaleString("id-ID")}% dari limit ${formatRupiah(data.credit.limit)})` : " (customer belum punya limit)"}.
+          Hanya peringatan; keputusan di approver.
+        </div>
+      )}
       {data.topException && (
         <div className="callout callout-warn">
           <strong>TOP di luar standar:</strong> {TOP_LABELS[data.top]} untuk customer dengan {data.repeatOrderCount}{" "}
@@ -99,22 +118,34 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <div className="card grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="card grid grid-cols-2 gap-4 sm:grid-cols-3">
             <Fact label="Nilai (sebelum PPN)">{formatRupiah(data.total)}</Fact>
             <Fact label="Term of payment">{TOP_LABELS[data.top]}</Fact>
-            <Fact label="Masa berlaku">{data.validityDays} hari</Fact>
+            <Fact label="Validity">{data.validityDays} hari</Fact>
+            <Fact label="Delivery time">{data.deliveryTime || <span className="font-normal text-mute">—</span>}</Fact>
             <Fact label="Repeat order">{data.repeatOrderCount}</Fact>
+            <Fact label="Credit limit terpakai">
+              {!data.credit.applicable ? (
+                <span className="font-normal text-mute">CBD, tidak memakai limit</span>
+              ) : data.credit.pct === null ? (
+                <span className="text-warn">Belum ada limit</span>
+              ) : (
+                <span className={data.credit.warn ? "text-warn" : ""}>{data.credit.pct.toLocaleString("id-ID")}%</span>
+              )}
+            </Fact>
           </div>
 
           <div className="table-card">
-            <table className="tbl min-w-[580px]">
+            <table className="tbl min-w-[760px]">
               <thead>
                 <tr>
                   <th>Produk</th>
+                  <th>Kemasan</th>
                   <th className="num">Qty</th>
-                  <th className="num">Harga</th>
+                  <th className="num">PL / liter</th>
+                  <th className="num">Initial price</th>
                   <th className="num">Diskon</th>
-                  <th className="num">Harga net</th>
+                  <th className="num">Final price</th>
                   <th className="num">Subtotal</th>
                 </tr>
               </thead>
@@ -122,36 +153,60 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
                 {data.lines.map((l, i) => (
                   <tr key={i}>
                     <td>
-                      <div className="font-medium">{l.name}</div>
-                      <div className="font-mono text-xs text-mute">{l.code}</div>
+                      <div className="font-medium">{l.variant}</div>
+                      <div className="text-xs text-mute">
+                        {l.family} · <span className="font-mono">{l.code}</span>
+                      </div>
                     </td>
-                    <td className="num whitespace-nowrap">
-                      {l.qty}
-                      <div className="text-xs text-mute">{l.uom}</div>
-                    </td>
+                    <td className="whitespace-nowrap">{l.uom}</td>
+                    <td className="num">{l.qty.toLocaleString("id-ID")}</td>
+                    <td className="num text-mute">{formatRupiah(l.pricePerLiter)}</td>
                     <td className="num">{formatRupiah(l.unitPrice)}</td>
                     <td className="num">{l.discount > 0 ? `${l.discount}%` : "—"}</td>
-                    <td className="num">{formatRupiah(l.netPrice ?? l.unitPrice)}</td>
+                    <td className="num">{formatRupiah(l.netPrice)}</td>
                     <td className="num font-semibold">{formatRupiah(l.subtotal)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={5} className="text-right font-semibold">Total</td>
+                  <td colSpan={7} className="text-right font-semibold">Total</td>
                   <td className="num text-[15px] font-bold">{formatRupiah(data.total)}</td>
                 </tr>
               </tfoot>
             </table>
           </div>
 
-          {data.delivery && (
+          {d && (
             <div className="card">
               <h2 className="section-title mb-2">Pengiriman</h2>
               <p className="font-semibold">
-                {DELIVERY_LABELS[data.delivery.terms]}
-                {data.delivery.city && <span className="font-normal text-mute"> · tujuan {data.delivery.city}</span>}
+                {DELIVERY_LABELS[d.terms]}
+                {d.terms === "FRANCO" && d.city && <span className="font-normal text-mute"> · tujuan {d.city}</span>}
               </p>
+              <dl className="mt-3 grid gap-x-6 gap-y-2 text-[13.5px] sm:grid-cols-2">
+                {(d.terms === "FRANCO"
+                  ? [
+                      ["Perusahaan recipient", d.recipientCompany],
+                      ["PIC recipient", d.recipientPic],
+                      ["Telepon", d.recipientPhone],
+                      ["Alamat", [d.address, d.city, d.province, d.postalCode].filter(Boolean).join(", ")],
+                      ["Catatan pengiriman", d.notes],
+                    ]
+                  : [
+                      ["Titik serah", d.handoverPoint],
+                      ["Perusahaan recipient (pengambil)", d.recipientCompany],
+                      ["PIC recipient", d.recipientPic],
+                      ["Telepon", d.recipientPhone],
+                      ["Catatan", d.notes],
+                    ]
+                ).map(([k = "", v]) => (
+                  <div key={k} className={k === "Alamat" || k.startsWith("Catatan") ? "sm:col-span-2" : ""}>
+                    <dt className="text-[12.5px] text-mute">{k}</dt>
+                    <dd className="whitespace-pre-line">{v || <span className="text-mute">—</span>}</dd>
+                  </div>
+                ))}
+              </dl>
               {data.shipping ? (
                 <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
                   <Fact label="Rute">
@@ -169,7 +224,7 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
                   </Fact>
                 </div>
               ) : (
-                data.delivery.terms === "FRANCO" && <p className="mt-1 text-[13px] text-mute">Belum memilih tarif acuan ongkir.</p>
+                d.terms === "FRANCO" && <p className="mt-3 text-[13px] text-mute">Belum memilih tarif acuan ongkir.</p>
               )}
               {data.shipping && (
                 <p className="mt-3 text-xs text-mute">
@@ -180,10 +235,16 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
             </div>
           )}
 
-          {data.notes && (
-            <div className="card">
-              <h2 className="section-title mb-1.5">Catatan untuk customer</h2>
-              <p className="whitespace-pre-line">{data.notes}</p>
+          {(data.notes || data.additionalTerms) && (
+            <div className="card grid gap-4 sm:grid-cols-2">
+              <div>
+                <h2 className="section-title mb-1.5">Catatan untuk customer</h2>
+                <p className="whitespace-pre-line">{data.notes || <span className="text-mute">—</span>}</p>
+              </div>
+              <div>
+                <h2 className="section-title mb-1.5">Additional term</h2>
+                <p className="whitespace-pre-line">{data.additionalTerms || <span className="text-mute">—</span>}</p>
+              </div>
             </div>
           )}
         </div>
@@ -194,6 +255,16 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
             <Link href={`/customers/${data.customerId}`} className="font-semibold hover:text-acc hover:underline">{data.customer.name}</Link>
             <p className="text-[13.5px] text-mute">{data.customer.address}, {data.customer.city}</p>
             {data.customer.npwp && <p className="mt-1 text-[13px] text-mute">NPWP {data.customer.npwp}</p>}
+            <dl className="mt-3 border-t border-line pt-3 text-[13px]">
+              <dt className="text-mute">Email PIC</dt>
+              <dd className="break-all">{data.pic.email || "—"}</dd>
+              {data.pic.cc.length > 0 && (
+                <>
+                  <dt className="mt-1.5 text-mute">Cc</dt>
+                  <dd className="break-all">{data.pic.cc.join(", ")}</dd>
+                </>
+              )}
+            </dl>
             {data.specialTypes.length > 0 && (
               <p className="mt-3 text-[13px]"><span className="text-mute">Jenis khusus:</span> {data.specialTypes.join(", ")}</p>
             )}

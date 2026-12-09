@@ -2,7 +2,7 @@
 
 /*
  * Design system Sales Support Hub (lihat docs/SPEC.md, bagian Desain):
- * konsol operasional gaya ERP yang tenang, padat, dan presisi. Menu bar atas hijau tua GCI, aksi hijau,
+ * konsol operasional gaya ERP yang tenang, padat, dan presisi. Menu bar atas abu-abu gelap, aksi hijau,
  * kanvas abu-abu muda, kartu putih border tipis, radius kecil, angka tabular.
  * Pakai token di bawah, jangan warna baru di luar token.
  */
@@ -30,6 +30,14 @@
   --side-2: #0f3a31;
   --side-ink: #d5e5e0;
   --side-mute: #7fa399;
+  /* Menu bar atas (toolbar): abu-abu netral, aksen abu-abu terang. */
+  --bar: #3a4047;
+  --bar-2: #4a5159;
+  --bar-ink: #e3e6e9;
+  --bar-mute: #a4acb4;
+  --bar-acc: #d6dade;
+  --bar-acc-hover: #eef0f2;
+  --bar-acc-ink: #1d2226;
   --shadow: 0 1px 2px rgb(15 30 26 / 0.05);
   --radius: 8px;
   --radius-sm: 6px;
@@ -87,6 +95,13 @@
   --color-side-2: var(--side-2);
   --color-side-ink: var(--side-ink);
   --color-side-mute: var(--side-mute);
+  --color-bar: var(--bar);
+  --color-bar-2: var(--bar-2);
+  --color-bar-ink: var(--bar-ink);
+  --color-bar-mute: var(--bar-mute);
+  --color-bar-acc: var(--bar-acc);
+  --color-bar-acc-hover: var(--bar-acc-hover);
+  --color-bar-acc-ink: var(--bar-acc-ink);
 }
 
 @layer base {
@@ -291,6 +306,11 @@
     background: var(--bad-soft);
     color: var(--bad);
     border-color: color-mix(in srgb, var(--bad) 22%, transparent);
+  }
+  .callout-info {
+    background: var(--info-soft);
+    color: var(--info);
+    border-color: color-mix(in srgb, var(--info) 22%, transparent);
   }
   .callout-special {
     background: var(--special-soft);

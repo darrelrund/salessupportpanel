@@ -33,7 +33,7 @@ export default async function NewQuotationPage({
     <>
       <PageHeader back={back} eyebrow="Sales" title="Quotation baru">
         {rfq
-          ? `Diisi dari ${rfq.number}. Harga target Sales diterjemahkan menjadi diskon dari list price; periksa sebelum disimpan.`
+          ? `Diisi dari ${rfq.number}. Harga target Sales diterjemahkan menjadi diskon dari harga awal per kemasan; periksa sebelum disimpan.`
           : "Isi lalu simpan sebagai draf. Nomor Quotation diberikan saat diajukan."}
       </PageHeader>
       <QuotationForm

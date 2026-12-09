@@ -23,6 +23,9 @@ const TONE: Record<string, string> = {
   RFQ_QUOTED: "bg-acc border-acc",
   RFQ_CANCELLED: "bg-bad border-bad",
   RFQ_REPLIED: "bg-info border-info",
+  RFQ_CUSTOMER_LINKED: "bg-info border-info",
+  FORM_SECTION_FILLED: "bg-info border-info",
+  RFQ_REGISTRATION_CREATED: "bg-info border-info",
 };
 
 const statusLabel = (s: string) =>

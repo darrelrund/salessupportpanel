@@ -1,7 +1,9 @@
 import type { Role } from "@prisma/client";
+import { FORMS } from "@/modules/forms/definitions";
 import {
   IconCard,
   IconCustomers,
+  IconFolder,
   IconInbox,
   IconOverview,
   IconPerformance,
@@ -55,8 +57,17 @@ export const NAV: NavGroup[] = [
     key: "product",
     label: "Product",
     items: [
-      { href: "/products", label: "Daftar Produk", description: "Produk & list price dari Odoo", icon: <IconProduct /> },
+      { href: "/products", label: "Daftar Produk", description: "Family, variant & harga PL per liter", icon: <IconProduct /> },
       { href: "/pricelist", label: "Pricelist", description: "Harga per pricelist customer", icon: <IconTag /> },
+    ],
+  },
+  {
+    key: "forms",
+    label: "Formulir",
+    // Item per formulir lebih dulu: findSection memakai kecocokan pertama, "/forms" menangkap sisanya.
+    items: [
+      ...FORMS.map((f) => ({ href: `/forms/${f.code}`, label: f.title, description: f.formNumber, icon: <IconFolder />, noun: "formulir" })),
+      { href: "/forms", label: "Semua formulir", description: "Formulir online SOP Bisnis", icon: <IconFolder /> },
     ],
   },
 ];
@@ -81,6 +92,10 @@ export function subPageLabel(pathname: string, item: NavItem): string | null {
   return `Detail ${noun}`.trim();
 }
 
+function formShortcuts(role: Role) {
+  return FORMS.filter((f) => f.creatorRoles.includes(role)).map((f) => ({ href: `/forms/${f.code}/new`, label: f.title, description: f.formNumber }));
+}
+
 /** Pintasan "+ Buat" per peran. Hak akses tetap dicek di server pada halaman tujuannya. */
 export const QUICK_CREATE: Partial<Record<Role, { href: string; label: string; description: string }[]>> = {
   SSS: [
@@ -91,5 +106,8 @@ export const QUICK_CREATE: Partial<Record<Role, { href: string; label: string; d
   SALES: [
     { href: "/rfq/new", label: "RFQ", description: "Minta Quotation ke Sales Support" },
     { href: "/credit-limits/new", label: "Pengajuan credit limit", description: "Batas kredit untuk customer" },
+    ...formShortcuts("SALES"),
   ],
+  LEADER_SS: formShortcuts("LEADER_SS"),
+  FTE: formShortcuts("FTE"),
 };

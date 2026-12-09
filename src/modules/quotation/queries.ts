@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import type { CurrentUser } from "@/lib/auth";
 import { getOdooAdapter } from "@/lib/odoo";
 import { countRepeatOrders } from "./top";
+import { currentLimitFor } from "@/modules/credit-limit/service";
 
 import { getDocumentForViewer, visibilityFilter } from "@/lib/documents/queries";
 
@@ -28,7 +29,10 @@ export async function getQuotationForViewer(user: CurrentUser, id: string) {
   return getDocumentForViewer(user, id, "QUOTATION");
 }
 
-/** Data master untuk form Quotation, termasuk jumlah repeat order per customer (untuk membatasi opsi TOP di UI). */
+/**
+ * Data master untuk form Quotation: repeat order per customer (aturan TOP), limit yang berlaku + piutang
+ * (peringatan credit limit). Semua dihitung ulang di server saat simpan / ajukan.
+ */
 export async function getQuotationFormOptions() {
   const odoo = getOdooAdapter();
   const [customers, products, shippingRates] = await Promise.all([
@@ -37,12 +41,18 @@ export async function getQuotationFormOptions() {
     odoo.getShippingRates(),
   ]);
   const customersWithHistory = await Promise.all(
-    customers.map(async (c) => ({
-      id: c.id,
-      name: c.name,
-      city: c.city,
-      repeatOrderCount: countRepeatOrders(await odoo.getOrderHistory(c.id)),
-    })),
+    customers.map(async (c) => {
+      const limit = await currentLimitFor(c.id, c.creditLimit);
+      return {
+        id: c.id,
+        name: c.name,
+        address: c.address,
+        city: c.city,
+        repeatOrderCount: countRepeatOrders(await odoo.getOrderHistory(c.id)),
+        creditLimit: limit.limit,
+        outstanding: c.outstanding,
+      };
+    }),
   );
   return { customers: customersWithHistory, products, shippingRates };
 }

@@ -115,8 +115,12 @@ export async function getTasks(user: CurrentUser, now: Date = new Date()): Promi
       title: `RFQ ${(rfq.data as { customer?: { name?: string } }).customer?.name ?? ""}`.trim(),
       number: rfq.number,
       href: `/rfq/${rfq.id}`,
-      todo: isNew ? "Terima RFQ (balas penerimaan)" : "Buat Quotation dari RFQ",
-      actionLabel: isNew ? "Terima" : "Buat Quotation",
+      todo: isNew
+        ? "Terima RFQ (balas penerimaan)"
+        : rfq.customerId
+          ? "Buat Quotation dari RFQ"
+          : "Customer baru: daftarkan & hubungkan ke Odoo",
+      actionLabel: isNew ? "Terima" : rfq.customerId ? "Buat Quotation" : "Buka",
       primary: true,
       createdByName: rfq.requestedBy.name,
       updatedAt: rfq.updatedAt,

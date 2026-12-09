@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TOP_OPTIONS } from "@/modules/quotation/top";
+import { PACKAGING_CODES } from "@/modules/quotation/pricing";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal tidak valid");
 
@@ -16,7 +17,9 @@ export const purchaseOrderInputSchema = z.object({
     .array(
       z.object({
         productId: z.string().min(1, "Produk wajib dipilih"),
+        packaging: z.enum(PACKAGING_CODES, { message: "Kemasan wajib dipilih" }),
         qty: z.coerce.number().positive("Qty harus lebih dari 0"),
+        /** Harga per kemasan di PO. */
         unitPrice: z.coerce.number().int("Harga harus bilangan bulat (Rupiah)").nonnegative(),
       }),
     )
@@ -41,6 +44,7 @@ export const purchaseOrderDataSchema = purchaseOrderInputSchema.extend({
       productId: z.string(),
       code: z.string(),
       name: z.string(),
+      packaging: z.enum(PACKAGING_CODES),
       uom: z.string(),
       qty: z.number(),
       unitPrice: z.number(),

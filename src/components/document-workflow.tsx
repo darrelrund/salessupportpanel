@@ -1,6 +1,6 @@
 import type { Role } from "@prisma/client";
 import type { CurrentUser } from "@/lib/auth";
-import { canAct, stepLabel } from "@/lib/approval/engine";
+import { canAct, isSignFor, stepLabel } from "@/lib/approval/engine";
 import {
   canDoFollowup,
   DOC_TYPES,
@@ -11,6 +11,8 @@ import {
 } from "@/lib/documents/registry";
 import type { ViewerDocument } from "@/lib/documents/queries";
 import { formatDateTime } from "@/lib/format";
+import { parseFormData, sectionFor, str } from "@/lib/forms";
+import { formByType } from "@/modules/forms/definitions";
 import { ROLE_LABELS } from "@/lib/roles";
 import { approvalSla, evaluateSla } from "@/lib/sla";
 import { ApprovalPanel } from "./approval-panel";
@@ -48,6 +50,17 @@ export function DocumentWorkflow({
   const stepSla = step && stepStart ? evaluateSla(followupSla(step), stepStart) : null;
   const mayDoStep = !!step && canDoFollowup(doc, user, step);
   const stepOwner = stepCfg ? (stepCfg.by === "creator" ? doc.createdBy.name : ROLE_LABELS[stepCfg.by]) : "";
+
+  // Formulir online: bagian yang diisi peran langkah aktif (isi awal: nilai tersimpan atau saran definisi).
+  const formDef = formByType(doc.type);
+  const stepRole = doc.status === "IN_REVIEW" ? doc.chain[doc.currentStep] : undefined;
+  const section = formDef ? sectionFor(formDef, stepRole) : undefined;
+  let sectionDefaults: Record<string, string> | undefined;
+  if (formDef && section) {
+    const data = parseFormData(doc.data);
+    const vals = data.sections[section.key]?.values ?? section.defaults?.({ data, submittedAt: doc.submittedAt }) ?? {};
+    sectionDefaults = Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, str(v)]));
+  }
 
   const followups = [
     ...(cfg.send ? [{ label: cfg.send.done, at: doc.sentAt, by: doc.sentBy?.name }] : []),
@@ -104,7 +117,16 @@ export function DocumentWorkflow({
         </div>
       )}
 
-      {canAct(doc, user) && <ApprovalPanel documentId={doc.id} stepLabel={stepLabel(doc.chain[doc.currentStep]!)} />}
+      {canAct(doc, user) && (
+        <ApprovalPanel
+          documentId={doc.id}
+          stepLabel={stepLabel(doc.chain[doc.currentStep]!)}
+          signForRole={isSignFor(doc, user) ? ROLE_LABELS[doc.chain[doc.currentStep]!] : undefined}
+          formCode={formDef && section ? formDef.code : undefined}
+          sectionKey={section?.key}
+          sectionDefaults={sectionDefaults}
+        />
+      )}
 
       {step && stepCfg && mayDoStep && (
         <FollowupPanel

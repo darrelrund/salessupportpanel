@@ -42,6 +42,9 @@ const EMPTY: RegistrationInput = {
   requestedTop: "CBD",
   documents: { nib: false, npwp: false, sppkp: false },
   notes: "",
+  ocrFields: [],
+  ocrSources: [],
+  ocrVerified: false,
 };
 
 const FIELD_LABELS: Record<keyof OcrFields, string> = {
@@ -74,10 +77,13 @@ export function RegistrationForm({
   documentId,
   initial,
   attachments = [],
+  rfqId,
 }: {
   documentId?: string;
   initial?: RegistrationInput;
   attachments?: AttachmentMeta[];
+  /** RFQ customer baru asal pendaftaran ini; ditautkan saat draf pertama disimpan. */
+  rfqId?: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -91,15 +97,18 @@ export function RegistrationForm({
   );
   /** Saran OCR yang belum diterapkan / diabaikan, per jenis dokumen. */
   const [dismissed, setDismissed] = useState<Set<LegalDocKind>>(new Set());
-  /** Field yang terakhir diisi dari OCR (hilang saat SSS mengubahnya sendiri). */
-  const [ocrFilled, setOcrFilled] = useState<Set<keyof OcrFields>>(new Set());
   /** Id draf yang sudah tersimpan, supaya simpan ulang setelah unggahan gagal tidak membuat draf baru. */
   const savedId = useRef<string | null>(documentId ?? null);
 
-  const set = <K extends keyof RegistrationInput>(k: K, v: RegistrationInput[K]) => {
-    setF((p) => ({ ...p, [k]: v }));
-    if (ocrFilled.has(k as keyof OcrFields)) setOcrFilled((s) => new Set([...s].filter((x) => x !== k)));
-  };
+  /** Field hasil OCR (f.ocrFields) hilang tandanya saat SSS mengubahnya sendiri. */
+  const set = <K extends keyof RegistrationInput>(k: K, v: RegistrationInput[K]) =>
+    setF((p) => {
+      const ocrFields = p.ocrFields.filter((x) => x !== k);
+      return ocrFields.length === p.ocrFields.length
+        ? { ...p, [k]: v }
+        : { ...p, [k]: v, ocrFields, ...(ocrFields.length === 0 && { ocrSources: [], ocrVerified: false }) };
+    });
+  const isOcr = (k: string) => (f.ocrFields as string[]).includes(k);
   const setSlot = (k: LegalDocKind, patch: Partial<SlotState>) => setSlots((s) => ({ ...s, [k]: { ...s[k], ...patch } }));
   const gaps = registrationGaps(f);
 
@@ -174,8 +183,16 @@ export function RegistrationForm({
 
   function applyOcr(kind: LegalDocKind, fields: OcrFields) {
     const keys = ocrChanges(f, fields);
-    setF((p) => ({ ...p, ...Object.fromEntries(keys.map((k) => [k, fields[k]])) }));
-    setOcrFilled((s) => new Set([...s, ...keys]));
+    if (keys.length > 0) {
+      // Isian baru dari OCR harus dicocokkan ulang dengan dokumen asli.
+      setF((p) => ({
+        ...p,
+        ...Object.fromEntries(keys.map((k) => [k, fields[k]])),
+        ocrFields: [...new Set([...p.ocrFields, ...keys])],
+        ocrSources: [...new Set([...p.ocrSources, kind])],
+        ocrVerified: false,
+      }));
+    }
     setDismissed((d) => new Set([...d, kind]));
   }
 
@@ -186,7 +203,7 @@ export function RegistrationForm({
       return setError("Tunggu OCR selesai sebelum menyimpan.");
     }
     startTransition(async () => {
-      const res = await saveRegistrationAction(savedId.current, f);
+      const res = await saveRegistrationAction(savedId.current, f, savedId.current ? null : rfqId);
       if (!res.ok) return setError(res.error);
       const id = res.id!;
       savedId.current = id;
@@ -216,7 +233,7 @@ export function RegistrationForm({
     <div>
       <label htmlFor={`rg-${id}`} className="field-label">
         {label}
-        {ocrFilled.has(id as keyof OcrFields) && <OcrPill />}
+        {isOcr(id) && <OcrPill />}
       </label>
       <input id={`rg-${id}`} className="input" value={String(f[id] ?? "")} onChange={(e) => set(id, e.target.value as never)} {...props} />
     </div>
@@ -298,7 +315,7 @@ export function RegistrationForm({
         <label className="flex min-h-8 items-center gap-2 self-end text-[13.5px]">
           <input type="checkbox" className="h-4 w-4 accent-[var(--acc)]" checked={f.pkp} onChange={(e) => set("pkp", e.target.checked)} />
           Pengusaha Kena Pajak (PKP)
-          {ocrFilled.has("pkp") && <OcrPill />}
+          {isOcr("pkp") && <OcrPill />}
         </label>
       </section>
 
@@ -344,6 +361,22 @@ export function RegistrationForm({
           <textarea id="rg-notes" className="input" rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} maxLength={2000} />
         </div>
       </section>
+
+      {f.ocrFields.length > 0 && (
+        <label className="callout callout-warn flex items-start gap-2.5">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--acc)]"
+            checked={f.ocrVerified}
+            onChange={(e) => setF((p) => ({ ...p, ocrVerified: e.target.checked }))}
+          />
+          <span>
+            <strong>Isian sudah dicocokkan dengan dokumen asli.</strong> {f.ocrFields.length} isian diambil dari OCR (
+            {f.ocrSources.map((k) => LEGAL_DOC_LABELS[k]).join(", ")}) dan akan bertanda &ldquo;OCR&rdquo; untuk approver. Wajib
+            dicentang sebelum diajukan.
+          </span>
+        </label>
+      )}
 
       {gaps.length > 0 && (
         <div className="callout callout-warn">

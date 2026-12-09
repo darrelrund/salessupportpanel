@@ -11,11 +11,17 @@ export function RfqActions({
   canAccept,
   canQuote,
   canCancel,
+  quoteLockedReason,
+  registerHref,
 }: {
   rfqId: string;
   canAccept: boolean;
   canQuote: boolean;
   canCancel: boolean;
+  /** Alasan "Buat Quotation" belum bisa (mis. RFQ customer baru belum terhubung ke Odoo). */
+  quoteLockedReason?: string | null;
+  /** Link "Buat Pendaftaran Customer" untuk RFQ customer baru. */
+  registerHref?: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -34,7 +40,7 @@ export function RfqActions({
       }
     });
 
-  if (!canAccept && !canQuote && !canCancel) return null;
+  if (!canAccept && !canQuote && !canCancel && !quoteLockedReason && !registerHref) return null;
   return (
     <div className="flex flex-col items-end gap-2">
       <div className="flex flex-wrap justify-end gap-2">
@@ -45,7 +51,13 @@ export function RfqActions({
           // Menerima RFQ = membalas penerimaan ke Sales (SOP), lewat form "Balasan ke Sales" di halaman ini.
           <a href="#balas" className="btn btn-primary">Terima &amp; balas ↓</a>
         )}
+        {registerHref && <Link href={registerHref} className="btn btn-primary">Buat Pendaftaran Customer</Link>}
         {canQuote && <Link href={`/quotations/new?rfq=${rfqId}`} className="btn btn-primary">Buat Quotation dari RFQ</Link>}
+        {!canQuote && quoteLockedReason && (
+          <button type="button" className="btn" disabled title={quoteLockedReason}>
+            Buat Quotation dari RFQ
+          </button>
+        )}
       </div>
       {cancelling && (
         <div className="card flex w-full max-w-md flex-col gap-2 !p-3">
@@ -67,6 +79,7 @@ export function RfqActions({
           </div>
         </div>
       )}
+      {!canQuote && quoteLockedReason && <p className="max-w-xs text-right text-[12.5px] text-mute">{quoteLockedReason}</p>}
       {error && <p role="alert" className="text-[13px] text-bad">{error}</p>}
     </div>
   );

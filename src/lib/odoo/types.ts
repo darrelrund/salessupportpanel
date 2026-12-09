@@ -10,18 +10,26 @@ export type OdooCustomer = {
   outstanding: number;
 };
 
+/** Kemasan jual produk cair (isi liter di `PACKAGING_LITERS`, src/modules/quotation/pricing.ts). */
+export type PackagingCode = "PAIL" | "DRUM" | "IBC";
+
+/** Produk = satu variant dalam product family. Harga list (PL) per liter. */
 export type OdooProduct = {
   id: string;
   code: string;
+  /** Nama tampilan: family + variant. */
   name: string;
-  category: string;
-  uom: string;
-  listPrice: number;
-  /** Berat per satuan (kg), untuk estimasi ongkir. */
-  weightKg: number;
+  family: string;
+  variant: string;
+  /** Harga PL per liter (Rupiah). */
+  pricePerLiter: number;
+  /** Kemasan yang tersedia untuk produk ini. */
+  packagings: PackagingCode[];
+  /** Berat jenis (kg/L), untuk estimasi ongkir. */
+  densityKgPerL: number;
 };
 
-/** Pricelist Odoo (product.pricelist), disederhanakan: harga tetap per produk. */
+/** Pricelist Odoo (product.pricelist), disederhanakan: harga tetap per liter per produk. */
 export type OdooPricelist = {
   id: string;
   name: string;
@@ -31,7 +39,9 @@ export type OdooPricelist = {
 export type OdooPricelistItem = {
   pricelistId: string;
   productId: string;
+  /** Harga per liter. */
   price: number;
+  /** Minimal qty (jumlah kemasan). */
   minQty: number;
 };
 

@@ -7,6 +7,7 @@ import { UserFacingError } from "@/lib/errors";
 import { parseQuotationData } from "@/modules/quotation/service";
 import { currentLimitFor } from "@/modules/credit-limit/service";
 import { purchaseOrderDataSchema, purchaseOrderInputSchema, type PurchaseOrderData } from "./schema";
+import { PACKAGING_LABELS } from "@/modules/quotation/pricing";
 import { comparePoToQuotation, creditCheck, hasMismatch, PURCHASE_ORDER_CHAIN } from "./rules";
 
 /** Validasi + snapshot Quotation acuan + cek selisih & credit limit. Dihitung ulang saat simpan dan saat diajukan. */
@@ -33,7 +34,8 @@ export async function buildPurchaseOrderData(rawInput: unknown, odoo: OdooAdapte
         productId: p.id,
         code: p.code,
         name: p.name,
-        uom: p.uom,
+        packaging: item.packaging,
+        uom: PACKAGING_LABELS[item.packaging],
         qty: item.qty,
         unitPrice: item.unitPrice,
         subtotal: Math.round(item.qty * item.unitPrice),
@@ -117,7 +119,7 @@ export async function listApprovedQuotationsForPo() {
       validityDays: q.validityDays,
       approvedAt: d.approvedAt?.toISOString() ?? null,
       total: q.total,
-      lines: q.lines.map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, netPrice: l.netPrice ?? l.unitPrice })),
+      lines: q.lines.map((l) => ({ productId: l.productId, packaging: l.packaging, uom: l.uom, name: l.name, qty: l.qty, netPrice: l.netPrice })),
     };
   });
 }

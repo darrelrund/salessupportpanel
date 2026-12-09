@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireRole, requireUser } from "@/lib/auth";
 import { toActionError, type ActionResult } from "@/lib/action-result";
-import { acceptRfq, cancelRfq, createRfq, sendRfqReply } from "@/modules/rfq/service";
+import { acceptRfq, cancelRfq, createRfq, linkRfqCustomer, sendRfqReply } from "@/modules/rfq/service";
 
 export async function createRfqAction(input: unknown): Promise<ActionResult & { id?: string }> {
   try {
@@ -45,6 +45,18 @@ export async function sendRfqReplyAction(rfqId: string, template: string, body: 
     const res = await sendRfqReply(user, rfqId, { template, body });
     revalidatePath("/", "layout");
     return { ok: true, accepted: res.accepted };
+  } catch (e) {
+    return toActionError(e);
+  }
+}
+
+/** RFQ customer baru → hubungkan ke customer Odoo (setelah terdaftar). */
+export async function linkRfqCustomerAction(rfqId: string, customerId: string): Promise<ActionResult> {
+  try {
+    const user = await requireRole("SSS");
+    await linkRfqCustomer(user, rfqId, customerId);
+    revalidatePath("/", "layout");
+    return { ok: true };
   } catch (e) {
     return toActionError(e);
   }

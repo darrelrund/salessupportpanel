@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PACKAGING_LABELS } from "@/modules/quotation/pricing";
 import { requireUser } from "@/lib/auth";
 import { formatRupiah } from "@/lib/format";
 import { getOdooAdapter } from "@/lib/odoo";
@@ -34,7 +35,7 @@ export default async function PricelistPage() {
           <thead>
             <tr>
               <th>Produk</th>
-              <th>Satuan</th>
+              <th>Kemasan</th>
               {pricelists.map((pl) => (
                 <th key={pl.id} className="num">{pl.name}</th>
               ))}
@@ -47,15 +48,15 @@ export default async function PricelistPage() {
                   <div className="font-semibold">{p.name}</div>
                   <div className="font-mono text-xs text-mute">{p.code}</div>
                 </td>
-                <td className="whitespace-nowrap text-mute">{p.uom}</td>
+                <td className="text-[12.5px] whitespace-nowrap text-mute">{p.packagings.map((k) => PACKAGING_LABELS[k]).join(", ")}</td>
                 {pricelists.map((pl) => {
                   const it = itemFor(pl.id, p.id);
-                  const diff = it ? Math.round((1 - it.price / p.listPrice) * 100) : 0;
+                  const diff = it ? Math.round((1 - it.price / p.pricePerLiter) * 100) : 0;
                   return (
                     <td key={pl.id} className="num">
                       {it ? (
                         <>
-                          <div className="font-semibold">{formatRupiah(it.price)}</div>
+                          <div className="font-semibold">{formatRupiah(it.price)}<span className="text-xs font-normal text-mute">/L</span></div>
                           <div className="text-xs text-mute">
                             {diff > 0 ? `−${diff}% · ` : ""}min. {it.minQty}
                           </div>

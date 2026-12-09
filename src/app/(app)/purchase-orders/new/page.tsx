@@ -39,7 +39,7 @@ export default async function NewPurchaseOrderPage({ searchParams }: { searchPar
                 poDate: todayIsoJakarta(),
                 blanket: false,
                 top: fromQuotation.top,
-                items: fromQuotation.lines.map((l) => ({ productId: l.productId, qty: l.qty, unitPrice: l.netPrice })),
+                items: fromQuotation.lines.map((l) => ({ productId: l.productId, packaging: l.packaging, qty: l.qty, unitPrice: l.netPrice })),
                 mismatchNote: "",
               }
             : undefined

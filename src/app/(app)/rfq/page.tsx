@@ -55,7 +55,10 @@ export default async function RfqListPage() {
                     <td className="font-mono text-xs font-semibold whitespace-nowrap">{r.number}</td>
                     <td>
                       <div className="font-medium">{data.customer.name}</div>
-                      <div className="text-xs text-mute">{data.lines.length} produk</div>
+                      <div className="flex items-center gap-1.5 text-xs text-mute">
+                        {data.lines.length} produk
+                        {!r.customerId && <span className="pill pill-special">Customer baru</span>}
+                      </div>
                     </td>
                     <td className="whitespace-nowrap">{r.requestedBy.name}</td>
                     <td><span className={`pill ${RFQ_STATUS_STYLES[r.status]}`}>{RFQ_STATUS_LABELS[r.status]}</span></td>

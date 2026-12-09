@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { prisma } from "@/lib/db";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getDocumentForViewer } from "@/lib/documents/queries";
@@ -9,6 +11,7 @@ import { PdfTile } from "@/components/pdf-tile";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { REGISTRATION_CHAIN, registrationGaps } from "@/modules/customer-registration/rules";
+import { LEGAL_DOC_LABELS, type OcrFieldKey } from "@/modules/customer-registration/ocr";
 import { isPdf } from "@/modules/customer-registration/attachment-rules";
 import { listRegistrationAttachments } from "@/modules/customer-registration/attachments";
 import { parseRegistrationData } from "@/modules/customer-registration/service";
@@ -16,11 +19,18 @@ import { TOP_LABELS } from "@/modules/quotation/top";
 
 export const metadata: Metadata = { title: "Detail pendaftaran customer" };
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, ocr = false, children }: { label: string; ocr?: boolean; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[160px_minmax(0,1fr)] gap-3 py-2">
       <dt className="text-[13px] text-mute">{label}</dt>
-      <dd className="font-medium">{children || <span className="text-mute">—</span>}</dd>
+      <dd className="font-medium">
+        {children || <span className="text-mute">—</span>}
+        {ocr && (
+          <span className="pill pill-warn ml-2 align-middle text-[11px]" title="Diisi dari hasil OCR dokumen legal. Cocokkan dengan lampirannya.">
+            OCR
+          </span>
+        )}
+      </dd>
     </div>
   );
 }
@@ -31,9 +41,13 @@ export default async function RegistrationDetailPage({ params }: { params: Promi
   const doc = await getDocumentForViewer(user, id, "CUSTOMER_REGISTRATION");
   if (!doc) notFound();
   const data = parseRegistrationData(doc.data);
-  const attachments = await listRegistrationAttachments(doc.id);
+  const [attachments, rfq] = await Promise.all([
+    listRegistrationAttachments(doc.id),
+    prisma.quotationRequest.findUnique({ where: { registrationId: doc.id }, select: { id: true, number: true } }),
+  ]);
   const gaps = registrationGaps(data);
   const editable = doc.status === "DRAFT" || doc.status === "RETURNED";
+  const ocr = (k: OcrFieldKey) => data.ocrFields.includes(k);
 
   return (
     <>
@@ -46,6 +60,11 @@ export default async function RegistrationDetailPage({ params }: { params: Promi
         <span className="flex flex-wrap items-center gap-2">
           <StatusBadge status={doc.status} waitingFor={doc.currentRole} type={doc.type} sentAt={doc.sentAt} archivedAt={doc.archivedAt} />
           <span>Diisi oleh {doc.createdBy.name}</span>
+          {rfq && (
+            <span>
+              · dari <Link href={`/rfq/${rfq.id}`} className="font-mono text-acc hover:underline">{rfq.number}</Link>
+            </span>
+          )}
         </span>
       </PageHeader>
 
@@ -53,6 +72,15 @@ export default async function RegistrationDetailPage({ params }: { params: Promi
 
       {editable && gaps.length > 0 && (
         <div className="callout callout-warn"><strong>Belum bisa diajukan:</strong> {gaps.join("; ")}.</div>
+      )}
+      {data.ocrFields.length > 0 && (
+        <div className="callout callout-warn">
+          <strong>{data.ocrFields.length} isian diambil dari OCR</strong> ({data.ocrSources.map((k) => LEGAL_DOC_LABELS[k]).join(", ")}),
+          bertanda &ldquo;OCR&rdquo; di bawah.{" "}
+          {data.ocrVerified
+            ? `${doc.createdBy.name} menyatakan isian sudah dicocokkan dengan dokumen asli. Tetap cek dengan lampirannya.`
+            : "Belum dicocokkan dengan dokumen asli."}
+        </div>
       )}
       {data.requestedTop !== "CBD" && (
         <div className="callout callout-warn">
@@ -66,11 +94,11 @@ export default async function RegistrationDetailPage({ params }: { params: Promi
           <div className="card">
             <h2 className="section-title mb-1">Perusahaan</h2>
             <dl className="divide-y divide-line">
-              <Row label="Nama">{data.companyName}</Row>
-              <Row label="Alamat">{data.address}, {data.city}</Row>
-              <Row label="NPWP"><span className="font-mono">{data.npwp}</span></Row>
-              <Row label="NIB"><span className="font-mono">{data.nib}</span></Row>
-              <Row label="Status pajak">{data.pkp ? "PKP" : "Non-PKP"}</Row>
+              <Row label="Nama" ocr={ocr("companyName")}>{data.companyName}</Row>
+              <Row label="Alamat" ocr={ocr("address") || ocr("city")}>{data.address}, {data.city}</Row>
+              <Row label="NPWP" ocr={ocr("npwp")}><span className="font-mono">{data.npwp}</span></Row>
+              <Row label="NIB" ocr={ocr("nib")}><span className="font-mono">{data.nib}</span></Row>
+              <Row label="Status pajak" ocr={ocr("pkp")}>{data.pkp ? "PKP" : "Non-PKP"}</Row>
               <Row label="TOP diminta">{TOP_LABELS[data.requestedTop]}</Row>
             </dl>
           </div>

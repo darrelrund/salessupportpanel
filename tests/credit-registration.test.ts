@@ -47,6 +47,9 @@ describe("pendaftaran customer", () => {
     nib: "1234567890123",
     pkp: false,
     documents: { npwp: true, nib: true, sppkp: false },
+    ocrFields: [],
+    ocrSources: [],
+    ocrVerified: false,
   } as unknown as RegistrationData;
 
   it("jalur: Leader SS → Finance", () => {
@@ -61,5 +64,10 @@ describe("pendaftaran customer", () => {
   });
   it("SPPKP wajib untuk customer PKP", () => {
     expect(registrationGaps({ ...base, pkp: true })).toEqual(["Dokumen SPPKP belum diterima (customer PKP)"]);
+  });
+  it("isian hasil OCR wajib dicocokkan sebelum diajukan", () => {
+    const ocr = { ...base, ocrFields: ["npwp", "companyName"], ocrSources: ["NPWP"] } as RegistrationData;
+    expect(registrationGaps(ocr)).toEqual(["Isian hasil OCR belum dicocokkan dengan dokumen asli"]);
+    expect(registrationGaps({ ...ocr, ocrVerified: true })).toEqual([]);
   });
 });

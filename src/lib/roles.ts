@@ -8,4 +8,10 @@ export const ROLE_LABELS: Record<Role, string> = {
   CCO: "CCO",
   CEO: "CEO",
   FINANCE: "Finance",
+  PPIC: "PPIC",
+  SUPPLY_CHAIN: "Supply Chain",
+  FAT: "FAT",
+  SR_FTE: "Sr. FTE",
+  FTE: "FTE",
+  DEPUTY: "Deputy",
 };

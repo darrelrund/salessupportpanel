@@ -8,7 +8,7 @@ import { useStoredState } from "./use-stored-state";
 
 const PANEL_H = "print:hidden sticky top-14 h-[calc(100vh-3.5rem)] md:h-[calc(100vh-3.5rem-1.75rem)]";
 
-const DOC_ICON: Record<OpenDocRow["key"], React.ReactNode> = {
+const DOC_ICON: Partial<Record<OpenDocRow["key"], React.ReactNode>> = {
   RFQ: <IconInbox />,
   QUOTATION: <IconQuotation />,
   PURCHASE_ORDER: <IconReceipt />,
@@ -124,7 +124,7 @@ export function InfoPanel({ openDocs, alerts, alertTotal }: Props) {
             {openDocs.map((d) => (
               <li key={d.key}>
                 <Link href={d.href} className="flex items-center gap-2.5 px-3 py-2 text-[13px] hover:bg-soft">
-                  <span className="text-mute">{DOC_ICON[d.key]}</span>
+                  <span className="text-mute">{DOC_ICON[d.key] ?? <IconFolder />}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{d.label}</span>
                     {d.mine > 0 && <span className="block text-[11.5px] font-medium text-acc">{d.mine} perlu aksi Anda</span>}

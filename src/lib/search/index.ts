@@ -19,7 +19,7 @@ export async function globalSearch(user: CurrentUser, rawQuery: string) {
   const [customers, products] = await Promise.all([odoo.getCustomers(), odoo.getProducts()]);
 
   const customerHits = customers.filter((c) => matchesQuery([c.id, c.name, c.city, c.npwp], q));
-  const productHits = products.filter((p) => matchesQuery([p.code, p.name, p.category], q));
+  const productHits = products.filter((p) => matchesQuery([p.code, p.name, p.family, p.variant], q));
   const customerIds = customerHits.map((c) => c.id);
 
   const [documents, rfqs] = await Promise.all([

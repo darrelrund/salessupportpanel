@@ -4,6 +4,7 @@ import { listDocuments } from "@/lib/documents/queries";
 import { getOdooAdapter } from "@/lib/odoo";
 import { listQuotations } from "@/modules/quotation/queries";
 import { listRfqs } from "@/modules/rfq/queries";
+import { FORMS } from "@/modules/forms/definitions";
 import { parseRecordPath, recordPosition, type RecordNav } from "./position";
 
 /** Urutan id per section, SAMA dengan urutan di halaman daftarnya (dan aturan visibilitasnya). */
@@ -16,6 +17,9 @@ const SECTIONS: Record<string, { label: string; ids: (user: CurrentUser) => Prom
     label: "Pendaftaran",
     ids: async (u) => (await listDocuments(u, "CUSTOMER_REGISTRATION")).map((d) => d.id),
   },
+  ...Object.fromEntries(
+    FORMS.map((f) => [`/forms/${f.code}`, { label: f.code.toUpperCase(), ids: async (u: CurrentUser) => (await listDocuments(u, f.type)).map((d) => d.id) }]),
+  ),
   "/customers": {
     label: "Customer",
     ids: async () => (await getOdooAdapter().getCustomers()).sort((a, b) => a.name.localeCompare(b.name)).map((c) => c.id),

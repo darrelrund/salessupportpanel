@@ -17,5 +17,6 @@ export function registrationGaps(d: RegistrationData): string[] {
   if (!d.documents.npwp) gaps.push("Dokumen NPWP belum diterima");
   if (!d.documents.nib) gaps.push("Dokumen NIB belum diterima");
   if (d.pkp && !d.documents.sppkp) gaps.push("Dokumen SPPKP belum diterima (customer PKP)");
+  if (d.ocrFields.length > 0 && !d.ocrVerified) gaps.push("Isian hasil OCR belum dicocokkan dengan dokumen asli");
   return gaps;
 }

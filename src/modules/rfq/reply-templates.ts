@@ -5,11 +5,20 @@ import type { RfqStatus } from "@prisma/client";
  * dan dipakai di form (pratinjau) maupun server (validasi). Teks hasil template boleh diedit SSS sebelum dikirim.
  * Balasan hanya informasi ke internal; tidak mengubah harga, status Quotation, atau mengirim apa pun ke customer.
  */
-export const REPLY_TEMPLATE_KEYS = ["ACCEPTED", "NEED_INFO", "PROGRESS", "QUOTED"] as const;
+export const REPLY_TEMPLATE_KEYS = ["ACCEPTED", "NEW_CUSTOMER", "NEED_INFO", "PROGRESS", "QUOTED"] as const;
 export type ReplyTemplateKey = (typeof REPLY_TEMPLATE_KEYS)[number];
 
-export const REPLY_TEMPLATES: Record<ReplyTemplateKey, { label: string; description: string; statuses: readonly RfqStatus[] }> = {
+export const REPLY_TEMPLATES: Record<
+  ReplyTemplateKey,
+  { label: string; description: string; statuses: readonly RfqStatus[]; prospectOnly?: boolean }
+> = {
   ACCEPTED: { label: "Konfirmasi diterima", description: "RFQ diterima & sedang diproses, dengan target draf Quotation", statuses: ["NEW", "ACCEPTED"] },
+  NEW_CUSTOMER: {
+    label: "Customer baru: proses pendaftaran",
+    description: "Minta dokumen legal untuk Pendaftaran Customer sebelum Quotation dibuat",
+    statuses: ["NEW", "ACCEPTED"],
+    prospectOnly: true,
+  },
   NEED_INFO: { label: "Butuh data tambahan", description: "Minta Sales melengkapi data sebelum Quotation dibuat", statuses: ["NEW", "ACCEPTED"] },
   PROGRESS: { label: "Update progres", description: "Kabar terbaru proses Quotation", statuses: ["ACCEPTED", "QUOTED"] },
   QUOTED: { label: "Quotation sudah dibuat", description: "Nomor & status Quotation dari RFQ ini", statuses: ["QUOTED"] },
@@ -23,9 +32,9 @@ export const hasUnfilledPlaceholder = (body: string) => /\[(isi|sebutkan)\b[^\]]
 export const isReplyTemplateKey = (k: unknown): k is ReplyTemplateKey =>
   typeof k === "string" && (REPLY_TEMPLATE_KEYS as readonly string[]).includes(k);
 
-/** Template yang cocok untuk status RFQ saat ini (urut sesuai daftar di atas). */
-export function templatesFor(status: RfqStatus): ReplyTemplateKey[] {
-  return REPLY_TEMPLATE_KEYS.filter((k) => REPLY_TEMPLATES[k].statuses.includes(status));
+/** Template yang cocok untuk status RFQ saat ini (urut sesuai daftar di atas). "Customer baru" hanya untuk RFQ prospek. */
+export function templatesFor(status: RfqStatus, opts: { prospect?: boolean } = {}): ReplyTemplateKey[] {
+  return REPLY_TEMPLATE_KEYS.filter((k) => REPLY_TEMPLATES[k].statuses.includes(status) && (!REPLY_TEMPLATES[k].prospectOnly || !!opts.prospect));
 }
 
 export type ReplyContext = {
@@ -71,6 +80,21 @@ export function renderReply(key: ReplyTemplateKey, ctx: ReplyContext): string {
         "",
         `Target draf Quotation: ${ctx.target ? formatReplyDate(ctx.target) : "[isi tanggal target]"}.${needed}`,
         "Quotation tetap melalui approval sesuai ketentuan. Kami kabari lagi bila ada data yang perlu dilengkapi.",
+        "",
+        sign,
+      ].join("\n");
+    case "NEW_CUSTOMER":
+      return [
+        hi,
+        "",
+        `${ref} sudah kami terima. ${ctx.customerName} belum terdaftar di Odoo, jadi kami proses Pendaftaran Customer dulu.`,
+        "Mohon bantu mintakan ke customer:",
+        "- Form pendaftaran customer yang sudah diisi",
+        "- NIB",
+        "- NPWP perusahaan",
+        "- SPPKP (bila customer PKP)",
+        "",
+        "Quotation kami buat setelah customer terdaftar di Odoo; TOP untuk customer baru standarnya CBD.",
         "",
         sign,
       ].join("\n");

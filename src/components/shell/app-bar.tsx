@@ -35,7 +35,7 @@ const TONE_DOT: Record<SideAlert["tone"], string> = { bad: "bg-bad", warn: "bg-w
 
 function CornerBadge({ n, tone }: { n: number; tone: "bad" | "acc" | "warn" }) {
   if (!n) return null;
-  const cls = tone === "bad" ? "bg-[#f4a39b] text-[#3b1613]" : tone === "warn" ? "bg-[#f5b86a] text-[#36270f]" : "bg-[#3db89d] text-[#06201a]";
+  const cls = tone === "bad" ? "bg-[#f4a39b] text-[#3b1613]" : tone === "warn" ? "bg-[#f5b86a] text-[#36270f]" : "bg-bar-acc text-bar-acc-ink";
   return (
     <span className={`absolute -top-0.5 -right-0.5 min-w-[17px] rounded-full px-1 text-center text-[10.5px] leading-[17px] font-bold tabular-nums ${cls}`}>
       {n > 99 ? "99+" : n}
@@ -60,7 +60,7 @@ function SearchForm({ className = "", hotkey = false }: { className?: string; ho
 
   return (
     <form action="/search" role="search" className={`relative ${className}`}>
-      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-side-mute">
+      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-bar-mute">
         <IconSearch />
       </span>
       <input
@@ -71,10 +71,10 @@ function SearchForm({ className = "", hotkey = false }: { className?: string; ho
         required
         placeholder="Cari customer, dokumen…"
         aria-label="Cari customer, dokumen, atau produk"
-        className="h-9 w-full rounded-md border border-white/10 bg-white/[0.07] pr-9 pl-9 text-[13.5px] text-white placeholder:text-side-mute focus:border-[#3db89d] focus:bg-white/[0.12] focus:outline-none"
+        className="h-9 w-full rounded-md border border-white/10 bg-white/[0.07] pr-9 pl-9 text-[13.5px] text-white placeholder:text-bar-mute focus:border-bar-acc focus:bg-white/[0.12] focus:outline-none"
       />
       {hotkey && (
-        <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-white/15 px-1.5 text-[11px] text-side-mute">/</kbd>
+        <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-white/15 px-1.5 text-[11px] text-bar-mute">/</kbd>
       )}
     </form>
   );
@@ -92,7 +92,7 @@ function NewMenu({ role }: { role: Role }) {
         aria-expanded={dd.open}
         aria-haspopup="true"
         onClick={dd.toggle}
-        className="flex h-9 items-center gap-1.5 rounded-md bg-[#3db89d] px-3 text-[13.5px] font-semibold whitespace-nowrap text-[#06201a] transition-colors hover:bg-[#5acab0] focus-visible:outline-white"
+        className="flex h-9 items-center gap-1.5 rounded-md bg-bar-acc px-3 text-[13.5px] font-semibold whitespace-nowrap text-bar-acc-ink transition-colors hover:bg-bar-acc-hover focus-visible:outline-white"
       >
         <IconPlus />
         <span className="hidden sm:inline">Baru</span>
@@ -172,14 +172,14 @@ function UserMenu({ user, logoutAction }: Pick<Props, "user" | "logoutAction">) 
         aria-haspopup="true"
         aria-label={`Akun ${user.name}`}
         onClick={dd.toggle}
-        className="flex h-9 items-center gap-1.5 rounded-md pr-2 pl-1.5 transition-colors hover:bg-white/[0.08] focus-visible:outline-[#3db89d]"
+        className="flex h-9 items-center gap-1.5 rounded-md pr-2 pl-1.5 transition-colors hover:bg-white/[0.08] focus-visible:outline-bar-acc"
       >
-        <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-full bg-[#1c5447] text-[11px] font-semibold text-white">
+        <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-full bg-bar-2 ring-1 ring-white/15 text-[11px] font-semibold text-white">
           {initials(user.name)}
         </span>
         <span className="hidden text-left leading-tight xl:block">
           <span className="block max-w-[140px] truncate text-[13px] font-semibold text-white">{user.name}</span>
-          <span className="block text-[11px] text-side-mute">{user.roleLabel}</span>
+          <span className="block text-[11px] text-bar-mute">{user.roleLabel}</span>
         </span>
         <Chevron open={dd.open} />
       </button>
@@ -206,11 +206,11 @@ function UserMenu({ user, logoutAction }: Pick<Props, "user" | "logoutAction">) 
 function MobileMenu({ pathname, role, onClose, logoutAction }: { pathname: string; role: Role; onClose: () => void; logoutAction: () => Promise<void> }) {
   const quick = QUICK_CREATE[role] ?? [];
   return (
-    <div className="border-t border-white/[0.08] bg-side px-4 pt-3 pb-4 lg:hidden">
+    <div className="border-t border-white/[0.08] bg-bar px-4 pt-3 pb-4 lg:hidden">
       <SearchForm className="mb-3 md:hidden" />
       {NAV.map((g) => (
         <div key={g.key} className="mb-2">
-          <div className="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-side-mute uppercase">{g.label}</div>
+          <div className="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-bar-mute uppercase">{g.label}</div>
           <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
             {g.items.map((item) => {
               const current = isActiveHref(pathname, item.href);
@@ -220,7 +220,7 @@ function MobileMenu({ pathname, role, onClose, logoutAction }: { pathname: strin
                   href={item.href}
                   onClick={onClose}
                   aria-current={current ? "page" : undefined}
-                  className={`flex items-center gap-2.5 rounded-md px-2 py-2 text-sm ${current ? "bg-side-2 text-white" : "hover:bg-white/[0.06]"}`}
+                  className={`flex items-center gap-2.5 rounded-md px-2 py-2 text-sm ${current ? "bg-bar-2 text-white" : "hover:bg-white/[0.06]"}`}
                 >
                   <span className="opacity-85">{item.icon}</span>
                   {item.label}
@@ -232,7 +232,7 @@ function MobileMenu({ pathname, role, onClose, logoutAction }: { pathname: strin
       ))}
       {quick.length > 0 && (
         <div className="mb-2">
-          <div className="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-side-mute uppercase">Buat baru</div>
+          <div className="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-bar-mute uppercase">Buat baru</div>
           <div className="flex flex-wrap gap-2 px-2">
             {quick.map((q) => (
               <Link key={q.href} href={q.href} onClick={onClose} className="rounded-md border border-white/15 px-3 py-1.5 text-[13px] hover:bg-white/[0.06]">
@@ -261,7 +261,7 @@ export function AppBar({ user, taskCount, lateCount, alerts, alertTotal, logoutA
   const onTasks = isActiveHref(pathname, "/tasks");
 
   return (
-    <header className="sticky top-0 z-30 bg-side text-side-ink shadow-[0_1px_0_rgb(0_0_0/0.2)] print:hidden">
+    <header className="sticky top-0 z-30 bg-bar text-bar-ink shadow-[0_1px_0_rgb(0_0_0/0.2)] print:hidden">
       <div className="flex h-14 items-center gap-1 px-3 sm:px-4">
         <button
           type="button"
@@ -272,7 +272,7 @@ export function AppBar({ user, taskCount, lateCount, alerts, alertTotal, logoutA
         >
           {mobileOpen ? <IconClose /> : <IconMenu />}
         </button>
-        <Link href="/overview" title="Sales Support Hub · Overview" className="mr-2 flex items-center gap-2.5 rounded-md py-1 pr-1 focus-visible:outline-[#3db89d]">
+        <Link href="/overview" title="Sales Support Hub · Overview" className="mr-2 flex items-center gap-2.5 rounded-md py-1 pr-1 focus-visible:outline-bar-acc">
           <span
             aria-hidden="true"
             className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-gradient-to-br from-[#2fa889] to-[#0e6b5a] text-[11px] font-bold tracking-wide text-white"
@@ -281,7 +281,7 @@ export function AppBar({ user, taskCount, lateCount, alerts, alertTotal, logoutA
           </span>
           <span className="hidden leading-tight 2xl:block">
             <span className="block text-[14px] font-bold text-white">Sales Support Hub</span>
-            <span className="block text-[11px] text-side-mute">Green Chemicals Indonesia</span>
+            <span className="block text-[11px] text-bar-mute">Green Chemicals Indonesia</span>
           </span>
         </Link>
 
@@ -299,7 +299,7 @@ export function AppBar({ user, taskCount, lateCount, alerts, alertTotal, logoutA
             aria-label={`Antrean tugas, ${taskCount} tugas`}
             title="Antrean tugas"
             aria-current={onTasks ? "page" : undefined}
-            className={`${toolBtn} ${onTasks ? "bg-side-2 text-white shadow-[inset_0_-2px_0_#3db89d]" : ""}`}
+            className={`${toolBtn} ${onTasks ? "bg-bar-2 text-white shadow-[inset_0_-2px_0_var(--bar-acc)]" : ""}`}
           >
             <IconQueue />
             <CornerBadge n={taskCount} tone={lateCount > 0 ? "bad" : "acc"} />

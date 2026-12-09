@@ -12,11 +12,15 @@ import { submitQuotation } from "@/modules/quotation/service";
 import { submitCreditLimit } from "@/modules/credit-limit/service";
 import { submitRegistration } from "@/modules/customer-registration/service";
 import { submitPurchaseOrder } from "@/modules/purchase-order/service";
+import { isFormType } from "@/modules/forms/definitions";
+import { formApprovalPrepare, submitForm } from "@/modules/forms/service";
 
 const approvalInput = z.object({
   documentId: z.string().min(1),
   action: z.enum(["APPROVE", "REJECT", "RETURN"]),
   note: z.string().max(2000).optional(),
+  /** Isian bagian approver (formulir), dicek di server saat Setujui. */
+  section: z.record(z.string(), z.unknown()).optional(),
 });
 
 /** Setujui / Tolak / Kembalikan untuk semua jenis dokumen. Cek peran, step, dan catatan wajib ada di engine (server). */
@@ -24,7 +28,7 @@ export async function approvalAction(raw: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
     const input = approvalInput.parse(raw);
-    await actOnDocument(input.documentId, input.action, user, input.note);
+    await actOnDocument(input.documentId, input.action, user, input.note, formApprovalPrepare(user, input.section));
     revalidatePath("/", "layout");
     return { ok: true };
   } catch (e) {
@@ -51,6 +55,9 @@ export async function submitDocumentAction(documentId: string): Promise<ActionRe
       case "PURCHASE_ORDER":
         await submitPurchaseOrder(user, documentId);
         break;
+      default:
+        if (!isFormType(doc.type)) throw new UserFacingError("Jenis dokumen tidak dikenal.");
+        await submitForm(user, documentId);
     }
     revalidatePath("/", "layout");
     return { ok: true };

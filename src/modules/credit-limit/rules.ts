@@ -1,6 +1,6 @@
 import type { Role } from "@prisma/client";
 import type { OdooSaleOrder } from "@/lib/odoo";
-import { countRepeatOrders } from "@/modules/quotation/top";
+import { countRepeatOrders, type TopOption } from "@/modules/quotation/top";
 
 /**
  * Pengajuan Batas Kredit (F-P-BIS-06-02, SOP P-BIS-06):
@@ -40,4 +40,19 @@ export function effectiveCreditLimit(odooLimit: number, approved: readonly Appro
   return latest
     ? { limit: latest.requestedLimit, source: "app", number: latest.number }
     : { limit: odooLimit, source: "odoo" };
+}
+
+/** Ambang peringatan pemakaian credit limit di Quotation (usulan prototipe, tidak ada di SOP). */
+export const CREDIT_WARN_PCT = 90;
+
+/**
+ * Pemakaian credit limit bila Quotation ini jadi order: (piutang + nilai) / limit.
+ * Hanya MENANDAI untuk approver; tidak memblokir. CBD tidak memakai limit.
+ */
+export function creditUsage(input: { limit: number; outstanding: number; amount: number; top: TopOption }) {
+  const applicable = input.top !== "CBD";
+  const exposure = input.outstanding + input.amount;
+  const pct = input.limit > 0 ? Math.round((exposure / input.limit) * 1000) / 10 : null;
+  const warn = applicable && exposure > (input.limit * CREDIT_WARN_PCT) / 100;
+  return { applicable, limit: input.limit, outstanding: input.outstanding, exposure, pct, warn };
 }

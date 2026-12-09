@@ -14,6 +14,12 @@ const USERS: { email: string; name: string; role: Role }[] = [
   { email: "cco@greenchem.test", name: "Wulan (CCO)", role: "CCO" },
   { email: "ceo@greenchem.test", name: "Agus (CEO)", role: "CEO" },
   { email: "finance@greenchem.test", name: "Maya (Finance)", role: "FINANCE" },
+  { email: "ppic@greenchem.test", name: "Yudi (PPIC)", role: "PPIC" },
+  { email: "supply.chain@greenchem.test", name: "Lina (Supply Chain)", role: "SUPPLY_CHAIN" },
+  { email: "fat@greenchem.test", name: "Tono (FAT)", role: "FAT" },
+  { email: "sr.fte@greenchem.test", name: "Bayu (Sr. FTE)", role: "SR_FTE" },
+  { email: "fte@greenchem.test", name: "Gita (FTE)", role: "FTE" },
+  { email: "deputy@greenchem.test", name: "Rudi (Deputy)", role: "DEPUTY" },
 ];
 
 async function main() {

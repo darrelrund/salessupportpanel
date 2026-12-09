@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { DOC_TYPES, documentHref } from "@/lib/documents/registry";
 import { visibilityFilter } from "@/lib/documents/queries";
 import type { Task } from "@/lib/tasks";
+import { FORMS } from "@/modules/forms/definitions";
 import { REPLY_TEMPLATES, isReplyTemplateKey } from "@/modules/rfq/reply-templates";
 import { buildAlerts, type SideAlert } from "./alerts";
 
@@ -74,7 +75,11 @@ export async function getSideStack(user: CurrentUser, tasks: Task[], now: Date =
   const mineByLabel = new Map<string, number>();
   for (const t of tasks) mineByLabel.set(t.typeLabel, (mineByLabel.get(t.typeLabel) ?? 0) + 1);
 
-  const openDocs: OpenDocRow[] = ROW_ORDER.map((key) => {
+  // Formulir hanya tampil bila ada yang terbuka / menunggu pengguna, supaya panel tetap ringkas.
+  const formRows = FORMS.map((f) => f.type).filter(
+    (t) => (grouped.find((g) => g.type === t)?._count._all ?? 0) > 0 || (mineByLabel.get(DOC_TYPES[t].label) ?? 0) > 0,
+  );
+  const openDocs: OpenDocRow[] = [...ROW_ORDER, ...formRows].map((key) => {
     if (key === "RFQ") return { key, label: "Permintaan (RFQ)", href: "/rfq", open: rfqOpen, mine: mineByLabel.get("RFQ") ?? 0 };
     const cfg = DOC_TYPES[key];
     return {

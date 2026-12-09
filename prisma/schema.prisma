@@ -15,6 +15,13 @@ enum Role {
   CCO
   CEO
   FINANCE
+  /// Tahap B (formulir): PPIC, Supply Chain, FAT, FTE, Deputy.
+  PPIC
+  SUPPLY_CHAIN
+  FAT
+  SR_FTE
+  FTE
+  DEPUTY
 }
 
 enum DocumentType {
@@ -25,6 +32,21 @@ enum DocumentType {
   CUSTOMER_REGISTRATION
   /// P-BIS-04 Penerimaan Purchase Order (+ approval Sales Order)
   PURCHASE_ORDER
+  /// Formulir online (mesin formulir, src/modules/forms):
+  /// F-KB-BIS-01-10 List Penerima Parcel
+  PARCEL_LIST
+  /// F-KB-BIS-01-03 Monitoring Min Max Stock WH Customer
+  MINMAX_MONITORING
+  /// F-P-BIS-07-01 Permintaan Persiapan / Pengiriman Barang
+  GOODS_REQUEST
+  /// F-P-BIS-08-01 Permintaan Stock Min Max
+  MINMAX_STOCK_REQUEST
+  /// F-P-BIS-08-02 Peminjaman / Penarikan / Repacking
+  STOCK_MOVEMENT
+  /// F-P-BIS-09-02 Permintaan Dukungan Teknis
+  TECH_SUPPORT
+  /// F-P-BIS-09-04 Laporan Hasil Trial
+  TRIAL_REPORT
 }
 
 /// Status permintaan penawaran (RFQ) dari Sales ke Sales Support.
@@ -104,9 +126,11 @@ model Document {
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
-  approvals   ApprovalRecord[]
-  rfq         QuotationRequest?
-  attachments Attachment[]
+  approvals       ApprovalRecord[]
+  rfq             QuotationRequest? @relation("RfqQuotation")
+  /// Pendaftaran Customer yang dibuat dari RFQ customer baru.
+  rfqRegistration QuotationRequest? @relation("RfqRegistration")
+  attachments     Attachment[]
 
   @@index([status, currentRole])
   @@index([createdById, status])
@@ -114,24 +138,28 @@ model Document {
 
 /// Permintaan penawaran (RFQ) dari Sales: diterima SSS, lalu dijadikan Quotation (P-BIS-01/02).
 model QuotationRequest {
-  id            String    @id @default(cuid())
+  id             String     @id @default(cuid())
   /// RFQ/YYYY/MM/NNNN, diberikan saat dibuat (RFQ langsung terkirim ke Sales Support).
-  number        String    @unique
-  status        RfqStatus @default(NEW)
+  number         String     @unique
+  status         RfqStatus  @default(NEW)
   /// Payload RFQ, divalidasi Zod di src/modules/rfq.
-  data          Json
-  customerId    String
-  requestedById String
-  requestedBy   User      @relation("RfqRequestedBy", fields: [requestedById], references: [id])
-  assignedToId  String?
-  assignedTo    User?     @relation("RfqAssignedTo", fields: [assignedToId], references: [id])
-  acceptedAt    DateTime?
-  quotationId   String?   @unique
-  quotation     Document? @relation(fields: [quotationId], references: [id])
-  cancelReason  String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  replies       RfqReply[]
+  data           Json
+  /// Customer Odoo. Kosong untuk RFQ customer baru (prospek) sampai SSS menghubungkannya ke customer Odoo.
+  customerId     String?
+  requestedById  String
+  requestedBy    User       @relation("RfqRequestedBy", fields: [requestedById], references: [id])
+  assignedToId   String?
+  assignedTo     User?      @relation("RfqAssignedTo", fields: [assignedToId], references: [id])
+  acceptedAt     DateTime?
+  quotationId    String?    @unique
+  quotation      Document?  @relation("RfqQuotation", fields: [quotationId], references: [id])
+  /// Pendaftaran Customer untuk prospek (dibuat SSS dari RFQ ini).
+  registrationId String?    @unique
+  registration   Document?  @relation("RfqRegistration", fields: [registrationId], references: [id])
+  cancelReason   String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  replies        RfqReply[]
 
   @@index([status])
   @@index([customerId])
@@ -187,6 +215,8 @@ model ApprovalRecord {
   requiredRole Role
   action       ApprovalAction
   note         String?
+  /// Ditindak peran pengganti (sign-for), mis. Leader SS untuk step Leader Bisnis di Quotation rutin.
+  signFor      Boolean        @default(false)
   actedById    String
   actedBy      User           @relation(fields: [actedById], references: [id])
   createdAt    DateTime       @default(now())

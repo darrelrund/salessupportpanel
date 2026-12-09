@@ -7,7 +7,17 @@ import { getOdooAdapter, type OdooAdapter } from "@/lib/odoo";
 import { normalizeNote } from "@/lib/approval/engine";
 import { UserFacingError } from "@/lib/errors";
 import { rfqDataSchema, rfqInputSchema, type RfqData } from "./schema";
-import { canAcceptRfq, canCancelRfq, canCreateRfq, replyPermission, type RfqActor } from "./rules";
+import { initialPrice, PACKAGING_LABELS } from "@/modules/quotation/pricing";
+import { quotationGaps } from "@/modules/quotation/rules";
+import {
+  canAcceptRfq,
+  canCancelRfq,
+  canCreateRfq,
+  canLinkRfqCustomer,
+  replyPermission,
+  withDeliveryDefaults,
+  type RfqActor,
+} from "./rules";
 import { hasUnfilledPlaceholder, isReplyTemplateKey, REPLY_MAX_LENGTH, REPLY_TEMPLATES, templatesFor } from "./reply-templates";
 
 export class RfqError extends UserFacingError {
@@ -21,26 +31,40 @@ export async function buildRfqData(rawInput: unknown, odoo: OdooAdapter = getOdo
   const parsed = rfqInputSchema.safeParse(rawInput);
   if (!parsed.success) throw new RfqError(parsed.error.issues[0]?.message ?? "Data RFQ tidak valid.");
   const input = parsed.data;
-  const customer = await odoo.getCustomer(input.customerId);
-  if (!customer) throw new RfqError("Customer tidak ditemukan di Odoo.");
+  const odooCustomer = input.customerId ? await odoo.getCustomer(input.customerId) : null;
+  if (input.customerId && !odooCustomer) throw new RfqError("Customer tidak ditemukan di Odoo.");
+  const prospect = odooCustomer ? undefined : input.prospect;
+  const customer = odooCustomer
+    ? { id: odooCustomer.id, name: odooCustomer.name, city: odooCustomer.city, address: odooCustomer.address }
+    : { id: null, name: prospect!.companyName, city: prospect!.city, address: prospect!.address };
   const lines = await Promise.all(
     input.items.map(async (item) => {
       const p = await odoo.getProduct(item.productId);
       if (!p) throw new RfqError(`Produk ${item.productId} tidak ditemukan di Odoo.`);
+      if (!p.packagings.includes(item.packaging)) {
+        throw new RfqError(`${p.name} tidak tersedia dalam kemasan ${PACKAGING_LABELS[item.packaging]}.`);
+      }
       return {
         productId: p.id,
         code: p.code,
         name: p.name,
-        uom: p.uom,
+        packaging: item.packaging,
+        uom: PACKAGING_LABELS[item.packaging],
         qty: item.qty,
-        listPrice: p.listPrice,
+        listPrice: initialPrice(p.pricePerLiter, item.packaging),
         targetPrice: item.targetPrice,
       };
     }),
   );
+  const delivery = withDeliveryDefaults(input.delivery, customer);
+  // RFQ langsung terkirim (tanpa draf): data pengiriman harus selengkap Quotation yang siap diajukan.
+  const gaps = quotationGaps({ items: input.items, delivery });
+  if (gaps.length > 0) throw new RfqError(`Lengkapi data pengiriman: ${gaps.join(", ")}.`);
   return rfqDataSchema.parse({
     ...input,
-    delivery: { ...input.delivery, city: input.delivery.city || (input.delivery.terms === "FRANCO" ? customer.city : "") },
+    customerId: odooCustomer?.id ?? "",
+    prospect,
+    delivery,
     customer: { id: customer.id, name: customer.name, city: customer.city },
     lines,
   });
@@ -53,7 +77,7 @@ export async function createRfq(actor: RfqActor, rawInput: unknown) {
   return prisma.$transaction(async (tx) => {
     const number = await nextDocumentNumber(tx, "RFQ");
     const rfq = await tx.quotationRequest.create({
-      data: { number, data: data as Prisma.InputJsonValue, customerId: data.customerId, requestedById: actor.id },
+      data: { number, data: data as Prisma.InputJsonValue, customerId: data.customerId || null, requestedById: actor.id },
     });
     await writeAudit(tx, {
       actorId: actor.id,
@@ -61,7 +85,7 @@ export async function createRfq(actor: RfqActor, rawInput: unknown) {
       entityType: "QuotationRequest",
       entityId: rfq.id,
       toStatus: rfq.status,
-      metadata: { number },
+      metadata: { number, prospect: !data.customerId },
     });
     return rfq;
   });
@@ -112,7 +136,7 @@ export async function sendRfqReply(actor: RfqActor, rfqId: string, input: { temp
     if (!rfq) throw new RfqError("RFQ tidak ditemukan.");
     const permission = replyPermission(rfq, actor);
     if (!permission) throw new RfqError("Hanya SSS yang menangani RFQ ini yang bisa membalas.");
-    if (!templatesFor(rfq.status).includes(template)) {
+    if (!templatesFor(rfq.status, { prospect: !rfq.customerId }).includes(template)) {
       throw new RfqError(`Template "${REPLY_TEMPLATES[template].label}" tidak sesuai untuk status RFQ ini.`);
     }
     if (permission === "accept") await acceptRfqTx(tx, rfq, actor);
@@ -160,6 +184,37 @@ export async function cancelRfq(actor: RfqActor, rfqId: string, rawReason: strin
       toStatus: "CANCELLED",
       note: reason,
       metadata: { number: rfq.number },
+    });
+  });
+}
+
+/**
+ * SSS yang menangani RFQ prospek menghubungkannya ke customer Odoo (setelah customer terdaftar). Data prospek tetap
+ * tersimpan sebagai riwayat. Setelah ini "Buat Quotation" tersedia; tidak ada yang dibuat / disetujui otomatis.
+ */
+export async function linkRfqCustomer(actor: RfqActor, rfqId: string, customerId: string, odoo: OdooAdapter = getOdooAdapter()) {
+  const customer = customerId ? await odoo.getCustomer(customerId) : null;
+  if (!customer) throw new RfqError("Pilih customer yang sudah ada di Odoo.");
+  return prisma.$transaction(async (tx) => {
+    const rfq = await tx.quotationRequest.findUnique({ where: { id: rfqId } });
+    if (!rfq) throw new RfqError("RFQ tidak ditemukan.");
+    if (!canLinkRfqCustomer(rfq, actor)) throw new RfqError("Hanya SSS yang menangani RFQ customer baru ini yang bisa menghubungkan customer.");
+    const data = parseRfqData(rfq.data);
+    const next: RfqData = { ...data, customerId: customer.id, customer: { id: customer.id, name: customer.name, city: customer.city } };
+    const updated = await tx.quotationRequest.updateMany({
+      where: { id: rfq.id, status: "ACCEPTED", customerId: null, assignedToId: actor.id },
+      data: { customerId: customer.id, data: next as Prisma.InputJsonValue },
+    });
+    if (updated.count !== 1) throw new RfqError("RFQ sudah berubah. Muat ulang halaman.");
+    await writeAudit(tx, {
+      actorId: actor.id,
+      action: "RFQ_CUSTOMER_LINKED",
+      entityType: "QuotationRequest",
+      entityId: rfq.id,
+      fromStatus: rfq.status,
+      toStatus: rfq.status,
+      note: `Prospek ${data.prospect?.companyName ?? data.customer.name} dihubungkan ke customer Odoo ${customer.name} (${customer.id})`,
+      metadata: { number: rfq.number, customerId: customer.id },
     });
   });
 }

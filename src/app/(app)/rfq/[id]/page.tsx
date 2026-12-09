@@ -8,6 +8,7 @@ import { statusPill } from "@/lib/documents/status";
 import { AuditTimeline } from "@/components/audit-timeline";
 import { PageHeader } from "@/components/page-header";
 import { RfqActions } from "@/components/rfq-actions";
+import { RfqLinkCustomer } from "@/components/rfq-link-customer";
 import { RfqReplyComposer } from "@/components/rfq-reply-composer";
 import { SlaPill } from "@/components/sla-pill";
 import { StatusBadge } from "@/components/status-badge";
@@ -16,7 +17,10 @@ import { getRfqForViewer } from "@/modules/rfq/queries";
 import {
   canAcceptRfq,
   canCancelRfq,
+  canLinkRfqCustomer,
   canQuoteRfq,
+  canRegisterFromRfq,
+  isProspectRfq,
   discountForTarget,
   replyPermission,
   RFQ_STATUS_LABELS,
@@ -36,13 +40,21 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
   const rfq = await getRfqForViewer(user, id);
   if (!rfq) notFound();
   const data = parseRfqData(rfq.data);
-  const repeatOrders = countRepeatOrders(await getOdooAdapter().getOrderHistory(data.customerId));
+  const odoo = getOdooAdapter();
+  const prospect = isProspectRfq(rfq);
+  // Prospek belum punya riwayat order di Odoo: 0 repeat order (standar CBD).
+  const repeatOrders = prospect ? 0 : countRepeatOrders(await odoo.getOrderHistory(data.customerId));
   const topException = isTopException(data.top, repeatOrders);
+  const canLink = canLinkRfqCustomer(rfq, user);
+  const odooCustomers = canLink ? await odoo.getCustomers() : [];
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const suggested = data.prospect && odooCustomers.find((c) => norm(c.name) === norm(data.prospect!.companyName));
+  const d = data.delivery;
   const sla = rfq.status === "NEW" ? evaluateSla(SLA_RULES.rfqAccept, rfq.createdAt) : null;
 
   // Balasan ke Sales: hak & template dihitung ulang di server saat dikirim.
   const permission = replyPermission(rfq, user);
-  const templates = permission ? templatesFor(rfq.status) : [];
+  const templates = permission ? templatesFor(rfq.status, { prospect }) : [];
   const isRequester = user.id === rfq.requestedById;
   const unreadIds = new Set(isRequester ? rfq.replies.filter((r) => !r.readAt).map((r) => r.id) : []);
   if (unreadIds.size > 0) await markRfqRepliesRead(user, rfq);
@@ -69,11 +81,14 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
             canAccept={canAcceptRfq(rfq, user)}
             canQuote={canQuoteRfq(rfq, user)}
             canCancel={canCancelRfq(rfq, user)}
+            quoteLockedReason={canLink ? "Customer baru: hubungkan RFQ ke customer Odoo dulu (setelah pendaftaran selesai)." : null}
+            registerHref={canRegisterFromRfq(rfq, user) ? `/customer-registrations/new?rfq=${rfq.id}` : null}
           />
         }
       >
         <span className="flex flex-wrap items-center gap-2">
           <span className={`pill ${RFQ_STATUS_STYLES[rfq.status]}`}>{RFQ_STATUS_LABELS[rfq.status]}</span>
+          {prospect && <span className="pill pill-special">Customer baru · belum di Odoo</span>}
           {sla && <SlaPill sla={sla} />}
           <span>Diminta oleh {rfq.requestedBy.name} · {formatDateTime(rfq.createdAt)}</span>
           {rfq.assignedTo && <span>· ditangani {rfq.assignedTo.name}</span>}
@@ -91,6 +106,21 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
           <StatusBadge status={rfq.quotation.status} />
         </div>
       )}
+      {prospect && (
+        <div className="callout callout-info">
+          <strong>Customer baru.</strong> SSS membuat Pendaftaran Customer dari data prospek, lalu menghubungkan RFQ ini ke customer
+          Odoo setelah terdaftar. Quotation dibuat sesudahnya.
+          {rfq.registration && (
+            <>
+              {" "}Pendaftaran:{" "}
+              <Link href={`/customer-registrations/${rfq.registration.id}`} className="font-mono font-semibold underline">
+                {rfq.registration.number ?? "Draf"}
+              </Link>{" "}
+              <StatusBadge status={rfq.registration.status} waitingFor={rfq.registration.currentRole} type={rfq.registration.type} />
+            </>
+          )}
+        </div>
+      )}
       {topException && (
         <div className="callout callout-warn">
           <strong>TOP di luar standar:</strong> {TOP_LABELS[data.top]} diminta untuk customer dengan {repeatOrders} repeat order. Bila
@@ -100,13 +130,14 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <div className="card grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="card grid grid-cols-2 gap-4 sm:grid-cols-5">
             <div><div className="text-[12.5px] text-mute">TOP diminta</div><div className="font-semibold">{TOP_LABELS[data.top]}</div></div>
             <div>
               <div className="text-[12.5px] text-mute">Pengiriman</div>
               <div className="font-semibold">{data.delivery.terms === "FRANCO" ? `Franco ${data.delivery.city}` : "FOB"}</div>
             </div>
             <div><div className="text-[12.5px] text-mute">Dibutuhkan</div><div className="font-semibold">{data.neededBy ? formatDate(data.neededBy) : "—"}</div></div>
+            <div><div className="text-[12.5px] text-mute">Delivery time</div><div className="font-semibold">{data.deliveryTime || "—"}</div></div>
             <div><div className="text-[12.5px] text-mute">Penawaran khusus</div><div className="font-semibold">{data.specialTypes.length ? data.specialTypes.join(", ") : "—"}</div></div>
           </div>
 
@@ -155,7 +186,7 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
                 <tr>
                   <th>Produk</th>
                   <th className="num">Qty</th>
-                  <th className="num">List price</th>
+                  <th className="num">Harga awal / kemasan</th>
                   <th className="num">Harga target</th>
                   <th className="num">Diskon</th>
                 </tr>
@@ -183,6 +214,32 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
             </table>
           </div>
 
+          <div className="card">
+            <h2 className="section-title mb-2">Penerima & pengiriman</h2>
+            <dl className="grid gap-x-6 gap-y-1.5 text-[13.5px] sm:grid-cols-[auto_1fr]">
+              {(
+                [
+                  ["Email PIC", data.pic.email],
+                  ["Cc", data.pic.cc.join(", ")],
+                  ["Syarat", DELIVERY_LABELS[d.terms]],
+                  ...(d.terms === "FOB" ? [["Titik serah", d.handoverPoint]] : []),
+                  ["Perusahaan recipient", d.recipientCompany],
+                  ["PIC recipient", d.recipientPic],
+                  ["Telepon", d.recipientPhone],
+                  ...(d.terms === "FRANCO"
+                    ? [["Alamat", [d.address, d.city, d.province, d.postalCode].filter(Boolean).join(", ")]]
+                    : []),
+                  ["Catatan pengiriman", d.notes],
+                ] as [string, string][]
+              ).map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-mute">{k}</dt>
+                  <dd>{v || <span className="text-mute">—</span>}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
           {data.notes && (
             <div className="card">
               <h2 className="section-title mb-1.5">Catatan dari Sales</h2>
@@ -193,10 +250,39 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
         <aside className="flex flex-col gap-4">
           <div className="card">
             <h2 className="section-title mb-2">Customer</h2>
-            <Link href={`/customers/${data.customerId}`} className="font-semibold hover:text-acc hover:underline">{data.customer.name}</Link>
-            <p className="text-[13.5px] text-mute">{data.customer.city} · {repeatOrders} repeat order</p>
-            <p className="mt-2 text-[13px] text-mute">{DELIVERY_LABELS[data.delivery.terms]}</p>
+            {prospect ? (
+              <p className="font-semibold">{data.customer.name}</p>
+            ) : (
+              <Link href={`/customers/${data.customerId}`} className="font-semibold hover:text-acc hover:underline">{data.customer.name}</Link>
+            )}
+            <p className="text-[13.5px] text-mute">
+              {data.customer.city} · {prospect ? "belum di Odoo" : `${repeatOrders} repeat order`}
+            </p>
+            {data.prospect && (
+              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-line pt-3 text-[13px]">
+                <dt className="col-span-2 text-[11.5px] font-semibold tracking-wide text-mute uppercase">Data prospek dari Sales</dt>
+                <dt className="text-mute">Alamat</dt>
+                <dd>{data.prospect.address}, {data.prospect.city}</dd>
+                <dt className="text-mute">PIC</dt>
+                <dd>{data.prospect.picName} · {data.prospect.picPhone}</dd>
+                {data.prospect.picEmail && (
+                  <>
+                    <dt className="text-mute">Email</dt>
+                    <dd>{data.prospect.picEmail}</dd>
+                  </>
+                )}
+              </dl>
+            )}
           </div>
+          {canLink && (
+            <div className="card">
+              <RfqLinkCustomer
+                rfqId={rfq.id}
+                customers={odooCustomers.map((c) => ({ id: c.id, name: c.name, city: c.city }))}
+                suggestedId={suggested ? suggested.id : undefined}
+              />
+            </div>
+          )}
           <div className="card">
             <h2 className="section-title mb-4">Jejak audit</h2>
             <AuditTimeline entries={rfq.auditLogs} />

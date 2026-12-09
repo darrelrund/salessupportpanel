@@ -4,14 +4,15 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { savePurchaseOrderAction } from "@/app/(app)/purchase-orders/actions";
 import { formatRupiah } from "@/lib/format";
-import type { OdooProduct } from "@/lib/odoo/types";
+import type { OdooProduct, PackagingCode } from "@/lib/odoo/types";
+import { PackagingSelect } from "./product-picker";
 import type { CustomerCreditOption } from "@/modules/credit-limit/queries";
 import { comparePoToQuotation, creditCheck, hasMismatch } from "@/modules/purchase-order/rules";
 import type { PurchaseOrderInput } from "@/modules/purchase-order/schema";
 import type { ApprovedQuotationOption } from "@/modules/purchase-order/service";
 import { TOP_LABELS, TOP_OPTIONS, type TopOption } from "@/modules/quotation/top";
 
-type Item = { productId: string; qty: string; unitPrice: string };
+type Item = { productId: string; packaging: PackagingCode | ""; qty: string; unitPrice: string };
 
 export function PurchaseOrderForm({
   customers,
@@ -41,7 +42,7 @@ export function PurchaseOrderForm({
   const [blanket, setBlanket] = useState(initial?.blanket ?? false);
   const [top, setTop] = useState<TopOption>(initial?.top ?? "CBD");
   const [items, setItems] = useState<Item[]>(
-    initial?.items.map((i) => ({ productId: i.productId, qty: String(i.qty), unitPrice: String(i.unitPrice) })) ?? [],
+    initial?.items.map((i) => ({ productId: i.productId, packaging: i.packaging, qty: String(i.qty), unitPrice: String(i.unitPrice) })) ?? [],
   );
   const [mismatchNote, setMismatchNote] = useState(initial?.mismatchNote ?? "");
 
@@ -49,8 +50,9 @@ export function PurchaseOrderForm({
   const customerQuotations = quotations.filter((q) => q.customerId === customerId);
   const quotation = quotations.find((q) => q.id === quotationId);
 
-  const parsedItems = items.map((i) => ({
+  const parsedItems = items.flatMap((i) => (i.packaging ? [{ ...i, packaging: i.packaging }] : [])).map((i) => ({
     productId: i.productId,
+    packaging: i.packaging,
     name: productById.get(i.productId)?.name ?? i.productId,
     qty: Number(i.qty) || 0,
     unitPrice: Number(i.unitPrice) || 0,
@@ -60,7 +62,7 @@ export function PurchaseOrderForm({
     ? comparePoToQuotation(
         { items: parsedItems.filter((i) => i.productId), top, poDate },
         {
-          lines: quotation.lines.map((l) => ({ ...l, unitPrice: l.netPrice })),
+          lines: quotation.lines,
           top: quotation.top,
           validityDays: quotation.validityDays,
           approvedAt: quotation.approvedAt ? new Date(quotation.approvedAt) : null,
@@ -75,7 +77,7 @@ export function PurchaseOrderForm({
     const q = quotations.find((x) => x.id === id);
     if (!q) return;
     setTop(q.top);
-    setItems(q.lines.map((l) => ({ productId: l.productId, qty: String(l.qty), unitPrice: String(l.netPrice) })));
+    setItems(q.lines.map((l) => ({ productId: l.productId, packaging: l.packaging, qty: String(l.qty), unitPrice: String(l.netPrice) })));
   }
 
   const updateItem = (i: number, patch: Partial<Item>) => setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, ...patch } : it)));
@@ -92,7 +94,7 @@ export function PurchaseOrderForm({
         requestedDeliveryDate: deliveryDate,
         blanket,
         top,
-        items: parsedItems.map(({ productId, qty, unitPrice }) => ({ productId, qty, unitPrice })),
+        items: items.map((i) => ({ productId: i.productId, packaging: i.packaging, qty: Number(i.qty) || 0, unitPrice: Number(i.unitPrice) || 0 })),
         mismatchNote,
       });
       if (!res.ok) return setError(res.error);
@@ -169,12 +171,13 @@ export function PurchaseOrderForm({
           <p className="text-[13.5px] text-mute">Pilih Quotation acuan untuk mengisi item.</p>
         ) : (
           <div className="-mx-5 overflow-x-auto px-5">
-            <table className="tbl tbl-compact min-w-[680px]">
+            <table className="tbl tbl-compact min-w-[820px]">
               <thead>
                 <tr>
                   <th className="min-w-[240px]">Produk</th>
-                  <th className="w-28">Qty</th>
-                  <th className="w-40">Harga / unit</th>
+                  <th className="w-36">Kemasan</th>
+                  <th className="w-24">Qty</th>
+                  <th className="w-40">Harga / kemasan</th>
                   <th className="num w-36">Subtotal</th>
                   <th className="w-10"><span className="sr-only">Hapus</span></th>
                 </tr>
@@ -183,12 +186,24 @@ export function PurchaseOrderForm({
                 {items.map((it, i) => (
                   <tr key={i} className="align-top">
                     <td>
-                      <select aria-label={`Produk baris ${i + 1}`} className="input input-sm" value={it.productId} onChange={(e) => updateItem(i, { productId: e.target.value })} required>
+                      <select
+                        aria-label={`Produk baris ${i + 1}`}
+                        className="input input-sm"
+                        value={it.productId}
+                        onChange={(e) => {
+                          const np = productById.get(e.target.value);
+                          updateItem(i, { productId: e.target.value, packaging: np?.packagings.includes(it.packaging as PackagingCode) ? it.packaging : (np?.packagings[0] ?? "") });
+                        }}
+                        required
+                      >
                         <option value="">Pilih produk</option>
                         {products.map((p) => (
                           <option key={p.id} value={p.id}>{p.code} · {p.name}</option>
                         ))}
                       </select>
+                    </td>
+                    <td>
+                      <PackagingSelect packagings={productById.get(it.productId)?.packagings} value={it.packaging} onChange={(packaging) => updateItem(i, { packaging })} label={`baris ${i + 1}`} />
                     </td>
                     <td><input aria-label={`Qty baris ${i + 1}`} type="number" min="0" step="any" className="input input-sm" value={it.qty} onChange={(e) => updateItem(i, { qty: e.target.value })} required /></td>
                     <td><input aria-label={`Harga baris ${i + 1}`} type="number" min="0" step="1" className="input input-sm" value={it.unitPrice} onChange={(e) => updateItem(i, { unitPrice: e.target.value })} required /></td>
@@ -203,7 +218,7 @@ export function PurchaseOrderForm({
           </div>
         )}
         <div className="mt-3 flex items-center justify-between">
-          <button type="button" className="btn btn-sm" onClick={() => setItems((p) => [...p, { productId: "", qty: "1", unitPrice: "" }])} disabled={!quotation}>+ Tambah baris</button>
+          <button type="button" className="btn btn-sm" onClick={() => setItems((p) => [...p, { productId: "", packaging: "", qty: "1", unitPrice: "" }])} disabled={!quotation}>+ Tambah baris</button>
           <span className="text-[15px] font-bold tabular-nums">Total {formatRupiah(total)}</span>
         </div>
       </section>

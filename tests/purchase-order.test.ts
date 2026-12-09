@@ -3,8 +3,8 @@ import { comparePoToQuotation, creditCheck, hasMismatch, PURCHASE_ORDER_CHAIN } 
 
 const quotation = {
   lines: [
-    { productId: "P1", name: "Resin A", qty: 10, unitPrice: 100_000, netPrice: 90_000 },
-    { productId: "P2", name: "Pelarut B", qty: 4, unitPrice: 50_000, netPrice: 50_000 },
+    { productId: "P1", packaging: "DRUM" as const, name: "Resin A", qty: 10, netPrice: 90_000 },
+    { productId: "P2", packaging: "PAIL" as const, name: "Pelarut B", qty: 4, netPrice: 50_000 },
   ],
   top: "NET30" as const,
   validityDays: 30,
@@ -12,8 +12,8 @@ const quotation = {
 };
 const po = (over: Partial<Parameters<typeof comparePoToQuotation>[0]> = {}) => ({
   items: [
-    { productId: "P1", name: "Resin A", qty: 10, unitPrice: 90_000 },
-    { productId: "P2", name: "Pelarut B", qty: 4, unitPrice: 50_000 },
+    { productId: "P1", packaging: "DRUM" as const, name: "Resin A", qty: 10, unitPrice: 90_000 },
+    { productId: "P2", packaging: "PAIL" as const, name: "Pelarut B", qty: 4, unitPrice: 50_000 },
   ],
   top: "NET30" as const,
   poDate: "2026-11-15",
@@ -28,9 +28,9 @@ describe("cek PO vs Quotation", () => {
     const issues = comparePoToQuotation(
       po({
         items: [
-          { productId: "P1", name: "Resin A", qty: 10, unitPrice: 100_000 },
-          { productId: "P2", name: "Pelarut B", qty: 4, unitPrice: 50_000 },
-          { productId: "P9", name: "Lain", qty: 1, unitPrice: 1 },
+          { productId: "P1", packaging: "DRUM" as const, name: "Resin A", qty: 10, unitPrice: 100_000 },
+          { productId: "P2", packaging: "PAIL" as const, name: "Pelarut B", qty: 4, unitPrice: 50_000 },
+          { productId: "P9", packaging: "DRUM" as const, name: "Lain", qty: 1, unitPrice: 1 },
         ],
         top: "NET45",
       }),
@@ -40,9 +40,23 @@ describe("cek PO vs Quotation", () => {
     expect(hasMismatch(issues)).toBe(true);
   });
   it("qty beda dan produk tidak dipesan hanya info", () => {
-    const issues = comparePoToQuotation(po({ items: [{ productId: "P1", name: "Resin A", qty: 20, unitPrice: 90_000 }] }), quotation);
+    const issues = comparePoToQuotation(po({ items: [{ productId: "P1", packaging: "DRUM" as const, name: "Resin A", qty: 20, unitPrice: 90_000 }] }), quotation);
     expect(issues.map((i) => i.kind).sort()).toEqual(["NOT_ORDERED", "QTY"]);
     expect(hasMismatch(issues)).toBe(false);
+  });
+  it("produk sama dengan kemasan berbeda = mismatch kemasan", () => {
+    const issues = comparePoToQuotation(
+      po({
+        items: [
+          { productId: "P1", packaging: "IBC", name: "Resin A", qty: 2, unitPrice: 450_000 },
+          { productId: "P2", packaging: "PAIL", name: "Pelarut B", qty: 4, unitPrice: 50_000 },
+        ],
+      }),
+      quotation,
+    );
+    expect(issues.map((i) => i.kind)).toEqual(["PACKAGING"]);
+    expect(issues[0]!.message).toBe("Kemasan Resin A: PO IBC 1.000 L, Quotation Drum 200 L");
+    expect(hasMismatch(issues)).toBe(true);
   });
   it("PO setelah masa berlaku Quotation habis = mismatch", () => {
     expect(comparePoToQuotation(po({ poDate: "2026-12-01" }), quotation)).toEqual([]);

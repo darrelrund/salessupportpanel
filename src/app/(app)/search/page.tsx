@@ -122,10 +122,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                   title={p.name}
                   meta={
                     <>
-                      <span className="font-mono">{p.code}</span> · {p.category} · {p.uom}
+                      <span className="font-mono">{p.code}</span> · {p.family} · {p.packagings.length} kemasan
                     </>
                   }
-                  right={<span className="text-[12.5px] font-semibold whitespace-nowrap tabular-nums">{formatRupiah(p.listPrice)}</span>}
+                  right={<span className="text-[12.5px] font-semibold whitespace-nowrap tabular-nums">{formatRupiah(p.pricePerLiter)}/L</span>}
                 />
               ))}
             </Section>

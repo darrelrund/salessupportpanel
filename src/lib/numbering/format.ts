@@ -25,6 +25,13 @@ export const DOCUMENT_PREFIX: Record<NumberSeries, string> = {
   CUSTOMER_REGISTRATION: "REG",
   PURCHASE_ORDER: "POA",
   RFQ: "RFQ",
+  PARCEL_LIST: "PCL",
+  MINMAX_MONITORING: "MON",
+  GOODS_REQUEST: "PPB",
+  MINMAX_STOCK_REQUEST: "MM",
+  STOCK_MOVEMENT: "PPR",
+  TECH_SUPPORT: "DT",
+  TRIAL_REPORT: "TRL",
 };
 
 /** Key counter, mis. "QUO-2026-12". Sequence reset per bulan. */

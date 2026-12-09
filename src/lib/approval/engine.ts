@@ -10,6 +10,8 @@ import { ROLE_LABELS } from "@/lib/roles";
  * - Catatan wajib untuk REJECT dan RETURN.
  * - Tidak ada auto-approve: setiap step di `chain` butuh aksi manual dari peran yang tepat.
  * - Pengaju tidak boleh bertindak atas dokumennya sendiri.
+ * - Sign-for (lihat `signForRoles`): peran pengganti boleh menindak step tertentu atas nama peran yang dituju.
+ *   Tetap manual oleh orangnya sendiri dan tercatat sebagai sign-for; bukan approval otomatis.
  *
  * Jalur (`chain`) ditentukan modul dokumen saat diajukan (mis. Quotation rutin vs Quotation khusus)
  * dan disimpan di dokumen, sehingga tidak berubah selama proses approval berjalan.
@@ -39,6 +41,8 @@ export type TransitionResult = {
   /** Step yang baru saja ditindak (untuk riwayat approval). */
   actedStep: number;
   requiredRole: Role;
+  /** True bila ditindak peran pengganti (sign-for), bukan peran yang dituju step. */
+  signFor: boolean;
 };
 
 export const NOTE_REQUIRED_ACTIONS: readonly ApprovalAction[] = ["REJECT", "RETURN"];
@@ -52,10 +56,25 @@ export function normalizeNote(note: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+/**
+ * Peran yang boleh sign-for step aktif (spesifikasi prototipe "Sign-for LB", disetujui user Des 2026):
+ * Quotation rutin (jalur hanya Leader Bisnis) boleh ditindak Leader SS saat Leader Bisnis di site.
+ * Diturunkan dari jenis + jalur yang tersimpan di dokumen, jadi tidak berubah di tengah proses.
+ */
+export function signForRoles(doc: Pick<DocState, "type" | "chain" | "currentStep">): Role[] {
+  const routineQuotation = doc.type === "QUOTATION" && doc.chain.length === 1 && doc.chain[0] === "LEADER_BISNIS";
+  return routineQuotation && doc.currentStep === 0 ? ["LEADER_SS"] : [];
+}
+
+/** True bila aktor menindak step aktif sebagai pengganti (sign-for). */
+export function isSignFor(doc: DocState, actor: Actor): boolean {
+  return doc.chain[doc.currentStep] !== actor.role && signForRoles(doc).includes(actor.role);
+}
+
 export function canAct(doc: DocState, actor: Actor): boolean {
   if (doc.status !== "IN_REVIEW") return false;
   if (doc.createdById === actor.id) return false;
-  return doc.chain[doc.currentStep] === actor.role;
+  return doc.chain[doc.currentStep] === actor.role || isSignFor(doc, actor);
 }
 
 export function transition(
@@ -73,7 +92,8 @@ export function transition(
   if (doc.createdById === actor.id) {
     throw new ApprovalError("Pengaju tidak boleh menindak dokumennya sendiri.");
   }
-  if (required !== actor.role) {
+  const signFor = isSignFor(doc, actor);
+  if (required !== actor.role && !signFor) {
     throw new ApprovalError(`Step ini harus ditindak oleh ${ROLE_LABELS[required]}.`);
   }
 
@@ -82,7 +102,7 @@ export function transition(
     throw new ApprovalError("Catatan wajib diisi untuk Tolak atau Kembalikan.");
   }
 
-  const base = { actedStep: doc.currentStep, requiredRole: required };
+  const base = { actedStep: doc.currentStep, requiredRole: required, signFor };
   switch (action) {
     case "APPROVE": {
       const next = doc.currentStep + 1;

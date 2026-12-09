@@ -1,6 +1,8 @@
 import type { Role } from "@prisma/client";
 import { formatRupiah } from "@/lib/format";
 import { TOP_LABELS, type TopOption } from "@/modules/quotation/top";
+import { PACKAGING_LABELS } from "@/modules/quotation/pricing";
+import type { PackagingCode } from "@/lib/odoo";
 
 /**
  * Penerimaan PO (SOP P-BIS-04): SSS mencatat PO customer, sistem membandingkan dengan Quotation yang
@@ -9,31 +11,37 @@ import { TOP_LABELS, type TopOption } from "@/modules/quotation/top";
  */
 export const PURCHASE_ORDER_CHAIN: readonly Role[] = ["LEADER_SS"];
 
-export type PoIssueKind = "PRODUCT" | "PRICE" | "TOP" | "EXPIRED" | "QTY" | "NOT_ORDERED";
+export type PoIssueKind = "PRODUCT" | "PACKAGING" | "PRICE" | "TOP" | "EXPIRED" | "QTY" | "NOT_ORDERED";
 export type PoIssue = { kind: PoIssueKind; severity: "mismatch" | "info"; message: string };
 
 type PoSide = {
-  items: readonly { productId: string; name: string; qty: number; unitPrice: number }[];
+  items: readonly { productId: string; packaging: PackagingCode; name: string; qty: number; unitPrice: number }[];
   top: TopOption;
   poDate: string; // YYYY-MM-DD
 };
 type QuotationSide = {
-  lines: readonly { productId: string; name: string; qty: number; unitPrice: number; netPrice?: number }[];
+  lines: readonly { productId: string; packaging: PackagingCode; name: string; qty: number; netPrice: number }[];
   top: TopOption;
   validityDays: number;
   approvedAt: Date | null;
 };
 
-/** Selisih PO vs Quotation. "mismatch" wajib dijelaskan SSS; "info" hanya catatan. */
+/** Selisih PO vs Quotation (per produk + kemasan). "mismatch" wajib dijelaskan SSS; "info" hanya catatan. */
 export function comparePoToQuotation(po: PoSide, q: QuotationSide): PoIssue[] {
   const issues: PoIssue[] = [];
+  const label = (p: PackagingCode) => PACKAGING_LABELS[p];
   for (const item of po.items) {
-    const line = q.lines.find((l) => l.productId === item.productId);
+    const line = q.lines.find((l) => l.productId === item.productId && l.packaging === item.packaging);
     if (!line) {
-      issues.push({ kind: "PRODUCT", severity: "mismatch", message: `${item.name} tidak ada di Quotation` });
+      const other = q.lines.find((l) => l.productId === item.productId);
+      issues.push(
+        other
+          ? { kind: "PACKAGING", severity: "mismatch", message: `Kemasan ${item.name}: PO ${label(item.packaging)}, Quotation ${label(other.packaging)}` }
+          : { kind: "PRODUCT", severity: "mismatch", message: `${item.name} tidak ada di Quotation` },
+      );
       continue;
     }
-    const net = line.netPrice ?? line.unitPrice;
+    const net = line.netPrice;
     if (item.unitPrice !== net) {
       issues.push({
         kind: "PRICE",
@@ -47,6 +55,7 @@ export function comparePoToQuotation(po: PoSide, q: QuotationSide): PoIssue[] {
   }
   for (const line of q.lines) {
     if (!po.items.some((i) => i.productId === line.productId)) {
+      // Produk ada di PO tetapi beda kemasan: sudah ditandai PACKAGING di atas.
       issues.push({ kind: "NOT_ORDERED", severity: "info", message: `${line.name} ada di Quotation tetapi tidak dipesan` });
     }
   }

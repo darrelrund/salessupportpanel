@@ -14,12 +14,17 @@ export const MOCK_CUSTOMERS: OdooCustomer[] = [
   { id: "C004", name: "PT Agro Nusantara", address: "Jl. Rungkut Industri III No. 8", city: "Surabaya", npwp: "03.456.789.0-123.000", creditLimit: 100000000, outstanding: 61800000 },
 ];
 
+// Produk cair per family → variant, harga PL per liter. Kemasan: Pail 25 L, Drum 200 L, IBC 1.000 L.
+const product = (id: string, code: string, family: string, variant: string, pricePerLiter: number, packagings: OdooProduct["packagings"], densityKgPerL: number): OdooProduct =>
+  ({ id, code, name: `${family} ${variant}`, family, variant, pricePerLiter, packagings, densityKgPerL });
+
 export const MOCK_PRODUCTS: OdooProduct[] = [
-  { id: "P001", code: "GC-CAU-50", name: "Caustic Soda Flakes 98%", category: "Basa", uom: "Sak 25 kg", listPrice: 285000, weightKg: 25 },
-  { id: "P002", code: "GC-HCL-32", name: "Hydrochloric Acid 32%", category: "Asam", uom: "Jerigen 30 kg", listPrice: 165000, weightKg: 30 },
-  { id: "P003", code: "GC-PAC-30", name: "Poly Aluminium Chloride 30%", category: "Water treatment", uom: "Sak 25 kg", listPrice: 410000, weightKg: 25 },
-  { id: "P004", code: "GC-SOD-HC", name: "Sodium Hypochlorite 12%", category: "Water treatment", uom: "Jerigen 25 kg", listPrice: 120000, weightKg: 25 },
-  { id: "P005", code: "GC-CIT-AN", name: "Citric Acid Anhydrous", category: "Asam", uom: "Sak 25 kg", listPrice: 520000, weightKg: 25 },
+  product("P001", "GC-EPX-100", "Epoxy Coating", "Primer EP-100", 95000, ["PAIL", "DRUM"], 1.4),
+  product("P002", "GC-EPX-200", "Epoxy Coating", "Topcoat EP-200", 120000, ["PAIL", "DRUM"], 1.35),
+  product("P003", "GC-THN-20", "Thinner", "T-20 Epoxy", 38000, ["PAIL", "DRUM"], 0.87),
+  product("P004", "GC-DGR-50", "Degreaser", "Alkaline DG-50", 42000, ["PAIL", "DRUM", "IBC"], 1.1),
+  product("P005", "GC-DGR-55", "Degreaser", "Solvent DG-55", 51000, ["PAIL", "DRUM"], 0.9),
+  product("P006", "GC-CIN-300", "Corrosion Inhibitor", "CI-300", 68000, ["DRUM", "IBC"], 1.05),
 ];
 
 export const MOCK_ORDERS: OdooSaleOrder[] = [
@@ -39,17 +44,17 @@ export const MOCK_ORDERS: OdooSaleOrder[] = [
 
 export const MOCK_PRICELISTS: OdooPricelist[] = [
   { id: "PL-PUB", name: "Public", description: "Harga list standar" },
-  { id: "PL-DIST", name: "Distributor", description: "Distributor resmi, min. order 50 unit" },
+  { id: "PL-DIST", name: "Distributor", description: "Distributor resmi, min. order 10 kemasan" },
   { id: "PL-MINE", name: "Kontrak Mining 2026", description: "Harga kontrak tahunan sektor tambang" },
 ];
 
-const round500 = (n: number) => Math.round(n / 500) * 500;
+const round100 = (n: number) => Math.round(n / 100) * 100;
 
 export const MOCK_PRICELIST_ITEMS: OdooPricelistItem[] = MOCK_PRODUCTS.flatMap((p) => [
-  { pricelistId: "PL-PUB", productId: p.id, price: p.listPrice, minQty: 1 },
-  { pricelistId: "PL-DIST", productId: p.id, price: round500(p.listPrice * 0.9), minQty: 50 },
-  ...(p.category === "Asam" || p.category === "Basa"
-    ? [{ pricelistId: "PL-MINE", productId: p.id, price: round500(p.listPrice * 0.85), minQty: 100 }]
+  { pricelistId: "PL-PUB", productId: p.id, price: p.pricePerLiter, minQty: 1 },
+  { pricelistId: "PL-DIST", productId: p.id, price: round100(p.pricePerLiter * 0.9), minQty: 10 },
+  ...(p.family === "Degreaser" || p.family === "Corrosion Inhibitor"
+    ? [{ pricelistId: "PL-MINE", productId: p.id, price: round100(p.pricePerLiter * 0.85), minQty: 20 }]
     : []),
 ]);
 

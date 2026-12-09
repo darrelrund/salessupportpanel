@@ -28,7 +28,8 @@ export function recordPosition(label: string, base: string, ids: readonly string
 
 /** Pecah path menjadi section + id detail. "/quotations/abc" → { base: "/quotations", id: "abc" }. */
 export function parseRecordPath(path: string): { base: string; id: string | null } | null {
-  const m = path.match(/^(\/[a-z-]+)(?:\/([^/]+))?(?:\/edit)?\/?$/);
+  // Formulir punya section dua tingkat: "/forms/pcl/abc" → { base: "/forms/pcl", id: "abc" }.
+  const m = path.match(/^(\/forms\/[a-z-]+|\/[a-z-]+)(?:\/([^/]+))?(?:\/edit)?\/?$/);
   if (!m) return null;
   const id = m[2] ?? null;
   return { base: m[1]!, id: id === "new" ? null : id };

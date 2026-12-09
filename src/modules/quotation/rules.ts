@@ -39,3 +39,47 @@ export function quotationChain(input: QuotationRuleInput): Role[] {
   if (maxDiscount(input.discounts) > CEO_DISCOUNT_PCT) chain.push("CEO");
   return chain;
 }
+
+type DeliveryLike = {
+  terms: "FRANCO" | "FOB";
+  recipientCompany?: string;
+  recipientPic?: string;
+  recipientPhone?: string;
+  address?: string;
+  city?: string;
+  handoverPoint?: string;
+};
+
+/** Field wajib pengiriman per syarat (bertanda * di form). */
+export const DELIVERY_REQUIRED: Record<DeliveryLike["terms"], readonly { key: keyof DeliveryLike; label: string }[]> = {
+  FRANCO: [
+    { key: "recipientCompany", label: "Nama perusahaan recipient" },
+    { key: "recipientPic", label: "Nama PIC recipient" },
+    { key: "recipientPhone", label: "Telepon recipient" },
+    { key: "address", label: "Alamat lengkap" },
+    { key: "city", label: "Kota" },
+  ],
+  FOB: [
+    { key: "handoverPoint", label: "Titik serah" },
+    { key: "recipientCompany", label: "Nama perusahaan recipient (pengambil)" },
+    { key: "recipientPic", label: "Nama PIC recipient" },
+  ],
+};
+
+/**
+ * Yang belum lengkap untuk diajukan (draf boleh belum lengkap). Dicek di form dan ulang di server saat submit.
+ * Kosong = siap diajukan.
+ */
+export function quotationGaps(input: { items: readonly unknown[]; delivery?: DeliveryLike | null }): string[] {
+  const gaps: string[] = [];
+  if (input.items.length === 0) gaps.push("Minimal satu produk");
+  if (!input.delivery) {
+    gaps.push("Pengiriman (Franco / FOB)");
+    return gaps;
+  }
+  for (const f of DELIVERY_REQUIRED[input.delivery.terms]) {
+    const v = input.delivery[f.key];
+    if (typeof v !== "string" || !v.trim()) gaps.push(f.label);
+  }
+  return gaps;
+}

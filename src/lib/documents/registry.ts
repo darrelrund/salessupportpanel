@@ -1,5 +1,6 @@
 import type { DocumentStatus, DocumentType, Role } from "@prisma/client";
 import { SLA_RULES, type SlaRule } from "@/lib/sla";
+import { FORMS } from "@/modules/forms/definitions";
 
 /**
  * Konfigurasi per jenis dokumen approval: rute UI, siapa yang membuat, dan langkah manual setelah approval
@@ -25,7 +26,21 @@ export type DocTypeConfig = {
   archive: FollowupConfig;
 };
 
+/** Formulir online (Tahap B): setelah disetujui hanya disimpan di DMS oleh pembuatnya (klik manual). */
+const FORM_DOC_TYPES = Object.fromEntries(
+  FORMS.map((f) => [
+    f.type,
+    {
+      label: f.title,
+      basePath: `/forms/${f.code}`,
+      creatorRoles: [...f.creatorRoles],
+      archive: { todo: "Simpan formulir di DMS", action: "Tandai sudah disimpan di DMS", done: "Diarsipkan", by: "creator" },
+    } satisfies DocTypeConfig,
+  ]),
+) as Record<(typeof FORMS)[number]["type"], DocTypeConfig>;
+
 export const DOC_TYPES: Record<DocumentType, DocTypeConfig> = {
+  ...FORM_DOC_TYPES,
   QUOTATION: {
     label: "Quotation",
     basePath: "/quotations",

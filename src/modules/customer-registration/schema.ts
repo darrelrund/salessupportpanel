@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TOP_OPTIONS } from "@/modules/quotation/top";
+import { LEGAL_DOC_KINDS, OCR_FIELD_KEYS } from "./ocr";
 
 /** Pendaftaran Data Customer (F-P-BIS-06-01). Diisi SSS dari form & dokumen legal yang dikirim customer. */
 export const registrationInputSchema = z.object({
@@ -19,6 +20,12 @@ export const registrationInputSchema = z.object({
     .object({ nib: z.boolean().default(false), npwp: z.boolean().default(false), sppkp: z.boolean().default(false) })
     .default({}),
   notes: z.string().max(2000).optional().default(""),
+  /** Field yang isinya diterapkan dari saran OCR dan belum diubah manual oleh SSS. */
+  ocrFields: z.array(z.enum(OCR_FIELD_KEYS)).max(OCR_FIELD_KEYS.length).default([]),
+  /** Jenis dokumen legal yang hasil OCR-nya diterapkan. */
+  ocrSources: z.array(z.enum(LEGAL_DOC_KINDS)).max(LEGAL_DOC_KINDS.length).default([]),
+  /** SSS menyatakan isian hasil OCR sudah dicocokkan dengan dokumen asli (wajib sebelum diajukan). */
+  ocrVerified: z.boolean().default(false),
 });
 
 export type RegistrationInput = z.infer<typeof registrationInputSchema>;

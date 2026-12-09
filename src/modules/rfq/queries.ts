@@ -5,6 +5,7 @@ const include = {
   requestedBy: { select: { name: true } },
   assignedTo: { select: { name: true } },
   quotation: { select: { id: true, number: true, status: true, type: true, currentRole: true, sentAt: true, archivedAt: true } },
+  registration: { select: { id: true, number: true, status: true, type: true, currentRole: true, sentAt: true, archivedAt: true } },
   replies: { select: { id: true, readAt: true, createdAt: true }, orderBy: { createdAt: "asc" } },
 } as const;
 

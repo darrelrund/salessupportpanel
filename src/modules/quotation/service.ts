@@ -6,8 +6,11 @@ import { isEditableBy, type Actor } from "@/lib/approval/engine";
 import { submitDocumentTx } from "@/lib/documents/service";
 import { UserFacingError } from "@/lib/errors";
 import { quotationDataSchema, quotationInputSchema, type QuotationData } from "./schema";
-import { quotationChain, specialReasons } from "./rules";
+import { quotationChain, quotationGaps, specialReasons } from "./rules";
 import { countRepeatOrders, isTopException } from "./top";
+import { finalPrice, initialPrice, lineSubtotal, lineWeightKg, PACKAGING_LABELS, PACKAGING_LITERS } from "./pricing";
+import { creditUsage, type EffectiveLimit } from "@/modules/credit-limit/rules";
+import { currentLimitFor } from "@/modules/credit-limit/service";
 import { estimateShipping } from "@/modules/shipping/calc";
 import type { ShippingSnapshot } from "@/modules/shipping/schema";
 
@@ -25,6 +28,8 @@ export class QuotationError extends UserFacingError {
 export async function buildQuotationData(
   rawInput: unknown,
   odoo: OdooAdapter = getOdooAdapter(),
+  /** Limit yang berlaku (aplikasi / Odoo). Bisa diganti di test supaya tanpa DB. */
+  limitFor: (customerId: string, odooLimit: number) => Promise<EffectiveLimit> = currentLimitFor,
 ): Promise<QuotationData> {
   const parsed = quotationInputSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -41,18 +46,28 @@ export async function buildQuotationData(
     input.items.map(async (item) => {
       const product = await odoo.getProduct(item.productId);
       if (!product) throw new QuotationError(`Produk ${item.productId} tidak ditemukan di Odoo.`);
-      const netPrice = Math.round(item.unitPrice * (1 - item.discount / 100));
+      if (!product.packagings.includes(item.packaging)) {
+        throw new QuotationError(`${product.name} tidak tersedia dalam kemasan ${PACKAGING_LABELS[item.packaging]}.`);
+      }
+      // Harga dari database produk, bukan dari form: initial = PL per liter × isi kemasan.
+      const unitPrice = initialPrice(product.pricePerLiter, item.packaging);
+      const netPrice = finalPrice(unitPrice, item.discount);
       return {
         productId: product.id,
         code: product.code,
         name: product.name,
-        uom: product.uom,
+        family: product.family,
+        variant: product.variant,
+        packaging: item.packaging,
+        liters: PACKAGING_LITERS[item.packaging],
+        pricePerLiter: product.pricePerLiter,
+        uom: PACKAGING_LABELS[item.packaging],
         qty: item.qty,
-        unitPrice: item.unitPrice,
+        unitPrice,
         discount: item.discount,
         netPrice,
-        subtotal: Math.round(item.qty * netPrice),
-        weightKg: item.qty * product.weightKg,
+        subtotal: lineSubtotal(netPrice, item.qty),
+        weightKg: lineWeightKg(item.packaging, product.densityKgPerL, item.qty),
       };
     }),
   );
@@ -61,7 +76,8 @@ export async function buildQuotationData(
   // Franco: estimasi ongkir dari tarif acuan (dicek ulang di server). FOB: tanpa ongkir.
   let delivery = input.delivery;
   let shipping: ShippingSnapshot | undefined;
-  if (delivery?.terms === "FOB") delivery = { terms: "FOB", city: delivery.city ?? "" };
+  // FOB tidak memakai alamat kirim / tarif ongkir.
+  if (delivery?.terms === "FOB") delivery = { ...delivery, city: "", address: "", province: "", postalCode: "", shippingRateId: undefined };
   if (delivery?.terms === "FRANCO" && delivery.shippingRateId) {
     const rate = await odoo.getShippingRate(delivery.shippingRateId);
     if (!rate) throw new QuotationError("Tarif pengiriman tidak ditemukan.");
@@ -83,6 +99,10 @@ export async function buildQuotationData(
     };
   }
 
+  const total = lines.reduce((sum, l) => sum + l.subtotal, 0);
+  const limit = await limitFor(customer.id, customer.creditLimit);
+  const usage = creditUsage({ limit: limit.limit, outstanding: customer.outstanding, amount: total, top: input.top });
+
   return quotationDataSchema.parse({
     ...input,
     delivery,
@@ -93,7 +113,8 @@ export async function buildQuotationData(
     repeatOrderCount,
     topException: isTopException(input.top, repeatOrderCount),
     specialReasons: specialReasons(ruleInput(input)),
-    total: lines.reduce((sum, l) => sum + l.subtotal, 0),
+    credit: { ...usage, source: limit.source, sourceNumber: limit.number ?? null },
+    total,
   });
 }
 
@@ -190,8 +211,10 @@ export async function submitQuotation(actor: Actor, documentId: string) {
   const existing = await prisma.document.findUnique({ where: { id: documentId } });
   if (!existing || existing.type !== "QUOTATION") throw new QuotationError("Quotation tidak ditemukan.");
 
-  // Validasi ulang dengan data Odoo terbaru (termasuk aturan TOP).
+  // Validasi ulang dengan data Odoo terbaru (termasuk aturan TOP, harga, dan credit limit).
   const data = await buildQuotationData(existing.data);
+  const gaps = quotationGaps(data);
+  if (gaps.length > 0) throw new QuotationError(`Belum lengkap untuk diajukan: ${gaps.join(", ")}.`);
 
   return prisma.$transaction(async (tx) => {
     const doc = await tx.document.findUnique({ where: { id: documentId } });
@@ -199,7 +222,12 @@ export async function submitQuotation(actor: Actor, documentId: string) {
     return submitDocumentTx(tx, doc, actor, chainFor(data), {
       title: titleOf(data),
       data: data as Prisma.InputJsonValue,
-      auditMeta: { topException: data.topException, specialReasons: data.specialReasons },
+      auditMeta: {
+        topException: data.topException,
+        specialReasons: data.specialReasons,
+        creditWarn: data.credit.warn,
+        creditPct: data.credit.pct,
+      },
     });
   });
 }

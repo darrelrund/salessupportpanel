@@ -30,7 +30,10 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
           validityDays: data.validityDays,
           specialTypes: data.specialTypes,
           notes: data.notes,
+          pic: data.pic,
           delivery: data.delivery,
+          deliveryTime: data.deliveryTime,
+          additionalTerms: data.additionalTerms,
         }}
       />
     </>

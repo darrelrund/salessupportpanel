@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Role } from "@prisma/client";
-import { ApprovalError, canAct, submit, transition, type DocState } from "@/lib/approval/engine";
+import { ApprovalError, canAct, signForRoles, submit, transition, type DocState } from "@/lib/approval/engine";
 
 const sss = { id: "u-sss", role: "SSS" as const };
 const leaderSs = { id: "u-lss", role: "LEADER_SS" as const };
@@ -57,7 +57,7 @@ describe("approval engine", () => {
   });
 
   it("peran yang salah tidak bisa bertindak", () => {
-    expect(() => transition(inReview(ROUTINE), "APPROVE", leaderSs)).toThrow(ApprovalError);
+    expect(() => transition(inReview(ROUTINE), "APPROVE", cco)).toThrow(ApprovalError);
     expect(() => transition(inReview(ROUTINE), "APPROVE", { id: "u-sss2", role: "SSS" })).toThrow(ApprovalError);
   });
 
@@ -90,5 +90,33 @@ describe("approval engine", () => {
 
   it("submit menolak jalur yang memuat peran pengaju", () => {
     expect(() => submit({ status: "DRAFT", createdById: sss.id }, sss, ["SSS", "LEADER_BISNIS"])).toThrow(ApprovalError);
+  });
+});
+
+describe("sign-for Leader Bisnis oleh Leader SS", () => {
+  it("Quotation rutin: Leader SS boleh menindak, tercatat sebagai sign-for", () => {
+    expect(signForRoles(inReview(ROUTINE))).toEqual(["LEADER_SS"]);
+    expect(canAct(inReview(ROUTINE), leaderSs)).toBe(true);
+    expect(transition(inReview(ROUTINE), "APPROVE", leaderSs)).toMatchObject({ status: "APPROVED", signFor: true, requiredRole: "LEADER_BISNIS" });
+  });
+  it("Leader Bisnis sendiri bukan sign-for", () => {
+    expect(transition(inReview(ROUTINE), "APPROVE", leaderBisnis).signFor).toBe(false);
+  });
+  it("Quotation khusus: Leader SS tidak bisa sign-for step Leader Bisnis", () => {
+    expect(signForRoles(inReview(SPECIAL))).toEqual([]);
+    expect(canAct(inReview(SPECIAL), leaderSs)).toBe(false);
+    expect(() => transition(inReview(SPECIAL), "APPROVE", leaderSs)).toThrow(ApprovalError);
+  });
+  it("hanya untuk Quotation", () => {
+    expect(signForRoles({ ...inReview(ROUTINE), type: "CREDIT_LIMIT" })).toEqual([]);
+  });
+  it("catatan tetap wajib saat Tolak / Kembalikan", () => {
+    expect(() => transition(inReview(ROUTINE), "RETURN", leaderSs, " ")).toThrow(/Catatan wajib/);
+    expect(transition(inReview(ROUTINE), "REJECT", leaderSs, "Harga salah")).toMatchObject({ status: "REJECTED", signFor: true });
+  });
+  it("pengaju tetap tidak boleh menindak dokumennya sendiri", () => {
+    const own = { ...inReview(ROUTINE), createdById: leaderSs.id };
+    expect(canAct(own, leaderSs)).toBe(false);
+    expect(() => transition(own, "APPROVE", leaderSs)).toThrow(ApprovalError);
   });
 });

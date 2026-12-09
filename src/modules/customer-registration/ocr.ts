@@ -13,6 +13,10 @@ export const LEGAL_DOC_LABELS: Record<LegalDocKind, string> = {
   SPPKP: "SPPKP",
 };
 
+/** Field form pendaftaran yang bisa diisi dari OCR (dicatat di data dokumen supaya approver melihatnya). */
+export const OCR_FIELD_KEYS = ["companyName", "npwp", "nib", "address", "city", "pkp"] as const;
+export type OcrFieldKey = (typeof OCR_FIELD_KEYS)[number];
+
 export type OcrFields = {
   companyName?: string;
   npwp?: string;
